@@ -389,6 +389,57 @@ sudo ibexctl audit verify >/dev/null || { echo "THE AUDIT CHAIN DOES NOT VERIFY"
 echo "METRIC: smoke of F2, F3, F7, F8 and the engine's books, all through the installed packages"
 "#;
 
+/// The scans on the packaged system, where the units, the sandbox and the
+/// mandatory access control are the ones a person gets. A scanner that cannot
+/// write its report still ends "successfully", so the report is what counts.
+const SCANS: &str = r#"
+set -e
+case $FAM in
+rpm) sudo dnf install -y -q nmap rkhunter clamav yara openscap-scanner scap-security-guide >/dev/null ;;
+deb) sudo apt-get -o DPkg::Lock::Timeout=600 update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends nmap rkhunter clamav yara openscap-scanner >/dev/null ;;
+arch) sudo pacman -Sy --noconfirm --needed nmap rkhunter clamav yara >/dev/null ;;
+esac
+# A signature for the EICAR test file, so ClamAV needs no download; SELinux
+# confines it away from other people's files until the boolean is on.
+mkdir -p /tmp/ibx-av && printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/ibx-av/eicar.com
+sudo mkdir -p /var/lib/clamav
+echo "44d88612fea8a8f36de82e1278abb02f:68:Eicar-Test-Signature" | sudo tee /var/lib/clamav/ibexwall-eicar.hdb >/dev/null
+trap 'sudo rm -f /var/lib/clamav/ibexwall-eicar.hdb' EXIT
+if command -v setsebool >/dev/null 2>&1; then sudo setsebool antivirus_can_scan_system on 2>/dev/null || true; fi
+SINCE=$(date '+%F %T')
+
+# scan PLUGIN UNIT REPORT [--set ...]
+scan() {
+  PLUGIN=$1 UNIT=$2 REPORT=$3; shift 3
+  sudo ibexctl plugins enable $PLUGIN >/dev/null
+  apply_change $PLUGIN --set action=scan "$@" || { echo "THE SCAN WAS NOT APPLIED: $PLUGIN"; exit 1; }
+  for _ in $(seq 1 900); do [ "$(systemctl is-active $UNIT || true)" = activating ] || break; sleep 2; done
+  if sudo journalctl -u $UNIT --since "$SINCE" --no-pager | grep -q 'Failed to set up\|Failed at step'; then
+    echo "THE UNIT COULD NOT RUN ITS SCANNER: $PLUGIN"; sudo journalctl -u $UNIT --since "$SINCE" --no-pager | tail -8; exit 1
+  fi
+  sudo test -s $REPORT || { echo "NO REPORT FROM $PLUGIN"; sudo journalctl -u $UNIT --since "$SINCE" --no-pager | tail -8; exit 1; }
+  OUT=$(sudo ibexctl check $PLUGIN --json 2>/dev/null || true)
+  echo "$OUT" | grep -q "$EXPECT" || { echo "THE CHECK OF $PLUGIN LACKS $EXPECT: $(echo "$OUT" | head -c 900)"; exit 1; }
+  sudo ibexctl rollback "$TX" >/dev/null || { echo "THE SCAN WAS NOT UNDONE: $PLUGIN"; exit 1; }
+  echo "scanned: $PLUGIN"
+}
+EXPECT=exposure.tcp.22
+scan net.exposure ibexwall-exposure-scan.service /var/lib/ibexwall/exposure/nmap.xml
+EXPECT=detect-rootkit-scanned
+scan endpoint.rootkit ibexwall-rootkit-scan.service /var/lib/ibexwall/rootkit/scan.out
+EXPECT=/tmp/ibx-av/eicar.com
+scan endpoint.av ibexwall-av-scan.service /var/lib/ibexwall/av/yara.log --set paths=/tmp/ibx-av
+if [ $FAM = rpm ]; then
+  EXPECT=detect-openscap-scanned
+  scan system.openscap ibexwall-openscap-scan.service /var/lib/ibexwall/openscap/results.xml
+fi
+if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = Enforcing ]; then
+  N=$(sudo journalctl --since "$SINCE" -o cat _TRANSPORT=audit | grep '^AVC' | grep -c 'ibexwall' || true)
+  [ "$N" = 0 ] || { echo "THE SCANS DREW $N AVC EVENTS"; sudo journalctl --since "$SINCE" -o cat _TRANSPORT=audit | grep '^AVC' | grep ibexwall | sort -u | head -12; exit 1; }
+fi
+echo "METRIC: the scans ran on the packaged system and their reports were read"
+"#;
+
 /// Upgrade: a higher version over the installed one; the changes made, the
 /// history and the firewall survive, and the daemon runs the new files.
 const UPGRADE: &str = r#"
@@ -521,6 +572,7 @@ pub fn run(vm: &Vm, workspace: &Path, install: &str) -> Result<()> {
         "s2 a smoke of the earlier phases against the installed packages",
         SMOKE
     );
+    scenario!("s3 the scans run on the installed packages", SCANS);
     scenario!(
         "a1 the AppArmor profiles load and the workload draws no event",
         APPARMOR

@@ -8,10 +8,21 @@ Last updated: 2026-11-27 (0.7.0 published, 0.8 in progress)
 ## Current phase
 
 **Now: 0.8** on branch `v0.8.0-dev`, plan approved in
-`docs/plans/v0.8-checks-and-scans.md`. On `main` after 0.7.0 and unreleased: folded sections and plugin
-state dots in the app, the missing exposed-ports name, and checks that go on
-when one plugin is slow. The stale screen after a change, listed as fixed in
-the 0.7.0 changelog, can still happen with a slow check enabled (see the plan).
+`docs/plans/v0.8-checks-and-scans.md`. On `main` after 0.7.0 and unreleased:
+folded sections and plugin state dots in the app, the missing exposed-ports
+name, and checks that go on when one plugin is slow.
+
+- M1 done: plugins are checked side by side. Verified: two e2e tests (the
+  slow-plugin one failed before the change), 830 Rust tests, clippy and fmt,
+  and on a Fedora 45 VM with the 32 plugins on, where the read after an apply
+  and after an undo answered with old findings before and with new ones after;
+  three full checks gave the same 63 findings as one plugin at a time, none
+  failed. A read after a change still waits its 10 s while a slow check runs.
+- Next: M2, failed checks on screen.
+- Found, not yet in the plan: `ibexwalld` with any argument other than
+  `--cleanup` or `--dev-key=` (`--version` and `--help` included) removes the
+  socket of the running service and starts a second daemon.
+
 The branch protection of `main`, left incomplete after two forced pushes on
 2026-11-27, was restored the same day.
 

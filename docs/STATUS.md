@@ -13,21 +13,26 @@ folded sections and plugin state dots in the app, the missing exposed-ports
 name, and checks that go on when one plugin is slow.
 
 - M1 done: plugins are checked side by side. Verified: two e2e tests (the
-  slow-plugin one failed before the change), 830 Rust tests, clippy and fmt,
-  and on a Fedora 45 VM with the 32 plugins on, where the read after an apply
-  and after an undo answered with old findings before and with new ones after;
-  three full checks gave the same 63 findings as one plugin at a time, none
-  failed. A read after a change still waits its 10 s while a slow check runs.
-- Next: M2, failed checks on screen.
-- Found on 2026-11-27, not yet in the plan, waiting for approval:
-  - `ibexwalld` with any argument other than `--cleanup` or `--dev-key=`
-    (`--version` and `--help` included) removes the socket of the running
-    service and starts a second daemon.
-  - Nothing found that starts `ibexwall-agent`: disabled and inactive on the
-    four installed test machines, so its notifications and portal watch do
-    not run. It starts by hand on Debian 13.
-  - Turning a protection on does not check it, so the first-run "what is
-    missing" step leaves out what the new ones need (rkhunter on Debian).
+  slow-plugin one failed before the change) and, on a Fedora 45 VM with the 32
+  plugins on, reads after an apply and after an undo that answered with old
+  findings before and new ones after; three full checks gave the same 63
+  findings as one plugin at a time. A read after a change still waits its 10 s
+  while a slow check runs.
+- The three added defects are fixed, each with a test that failed first:
+  - the daemon refuses unknown arguments;
+  - turning a protection on, or importing it on, checks it (this showed a
+    second one, also fixed: simultaneous calls started two plugin processes
+    where systemd does not start them);
+  - the agent starts at login through an XDG autostart entry, and its unit
+    starts with user namespaces off. Verified on Fedora, Ubuntu, Debian and
+    EndeavourOS by starting the generated autostart unit; a real new login,
+    XFCE above all, is not verified.
+- M2 done: the app names the plugins a run could not check. Verified by core
+  and UI tests; not seen in an installed app yet.
+- Checks: fmt, clippy, 837 Rust tests, schemas without drift, 189 UI tests,
+  22 e2e, UI check, lint and locales.
+- Next: M3, scans from the app. Noticed for it: the Tauri `runChecks` ignores
+  the plugin argument, so "check again" on the DNS screen runs every check.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no
   firewall manager, NetworkManager without resolved): signed packages install,
   no AppArmor denial seen, the five first-run steps work, the GNOME password

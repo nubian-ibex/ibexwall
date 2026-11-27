@@ -1212,6 +1212,34 @@ async fn an_older_check_never_replaces_a_newer_one() {
     assert_eq!(stored_state(&core, "dev.fast").as_deref(), Some("after"));
 }
 
+/// Calls that reach a plugin at the same time share one process: a second one
+/// would take its socket and leave the first running with nobody to stop it.
+#[tokio::test]
+async fn simultaneous_calls_start_one_plugin_process() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let (core, _client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+
+    let (first, second) = tokio::join!(
+        core.plugins.ensure_running("dev.echo"),
+        core.plugins.ensure_running("dev.echo"),
+    );
+    first.unwrap();
+    second.unwrap();
+
+    let running = std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok())
+        .filter(|cmdline| {
+            String::from_utf8_lossy(cmdline).starts_with(&*sandbox.root.to_string_lossy())
+        })
+        .count();
+    assert_eq!(running, 1);
+}
+
 #[tokio::test]
 async fn read_methods_and_error_paths() {
     if plugin_binary().is_none() {

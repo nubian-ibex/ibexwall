@@ -26,6 +26,8 @@ pub struct PluginEntry {
     pub manifest: Manifest,
     pub binary: PathBuf,
     pub socket: PathBuf,
+    /// Held while this plugin's process is being started.
+    starting: tokio::sync::Mutex<()>,
 }
 
 pub struct Supervisor {
@@ -85,6 +87,7 @@ impl Supervisor {
                             manifest,
                             binary: entry.path().join("binary"),
                             socket,
+                            starting: tokio::sync::Mutex::new(()),
                         },
                     );
                 }
@@ -172,6 +175,13 @@ impl Supervisor {
                  is ibexwall-plugin-{}.socket active?",
                 id.rsplit('.').next().unwrap_or_default()
             );
+        }
+        let _starting = entry.starting.lock().await;
+        if ibexwall_varlink::Client::connect(&entry.socket)
+            .await
+            .is_ok()
+        {
+            return Ok(());
         }
         let bin = resolve_binary(&entry.binary, &entry.manifest)?;
         let child = Command::new(&bin)

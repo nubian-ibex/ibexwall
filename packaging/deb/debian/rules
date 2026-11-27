@@ -43,6 +43,9 @@ override_dh_auto_clean:
 # removed), so it carries a copy of purge_data from the one shared source.
 override_dh_installdeb:
 	dh_installdeb
+	# The one file under /etc is the agent's autostart entry, which a removal
+	# must take with it: as a conffile it would stay until a purge.
+	rm -f debian/ibexwall-desktop/DEBIAN/conffiles
 	awk '/^purge_data\(\) \{/,/^\}/' $(STAGE)/root/usr/lib/ibexwall/package-scripts.sh > debian/purge_data.tmp
 	sed -i -e '/^#PURGE_DATA#$$/{r debian/purge_data.tmp' -e 'd}' debian/ibexwall/DEBIAN/postrm
 	rm -f debian/purge_data.tmp

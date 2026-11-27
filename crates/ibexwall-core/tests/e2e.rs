@@ -1212,6 +1212,50 @@ async fn an_older_check_never_replaces_a_newer_one() {
     assert_eq!(stored_state(&core, "dev.fast").as_deref(), Some("after"));
 }
 
+/// A protection that is turned on, by hand or by an import, is checked then:
+/// what it needs and finds must not wait for the next full check.
+#[tokio::test]
+async fn turning_a_plugin_on_checks_it() {
+    let sandbox = prepare_sandbox();
+    let fake = install_fake(&sandbox, "dev.fast", 0);
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    async fn set(client: &mut Client, enabled: bool) {
+        client
+            .call(
+                "com.ibexwall.Core.SetPluginEnabled",
+                json!({ "id": "dev.fast", "enabled": enabled }),
+            )
+            .await
+            .unwrap();
+    }
+
+    set(&mut client, false).await;
+    set(&mut client, true).await;
+    eventually("a check after turning it on", || {
+        stored_state(&core, "dev.fast").as_deref() == Some("before")
+    })
+    .await;
+
+    let file = client
+        .call("com.ibexwall.Core.ExportState", json!({}))
+        .await
+        .unwrap()["file"]
+        .clone();
+    set(&mut client, false).await;
+    *fake.machine.lock().unwrap() = "after";
+    client
+        .call(
+            "com.ibexwall.Core.ImportState",
+            json!({ "file": serde_json::to_string(&file).unwrap(), "apply": true }),
+        )
+        .await
+        .unwrap();
+    eventually("a check after an import turned it on", || {
+        stored_state(&core, "dev.fast").as_deref() == Some("after")
+    })
+    .await;
+}
+
 /// Calls that reach a plugin at the same time share one process: a second one
 /// would take its socket and leave the first running with nobody to stop it.
 #[tokio::test]

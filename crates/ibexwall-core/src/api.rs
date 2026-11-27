@@ -475,6 +475,9 @@ async fn dispatch(
                 "",
                 &format!("plugin {id} enabled={enabled}"),
             );
+            if enabled {
+                core.refresh_plugin_findings(Some(&id));
+            }
             Ok(Reply::result(json!({ "plan": null })))
         }
         "SetMonitorEnabled" => {

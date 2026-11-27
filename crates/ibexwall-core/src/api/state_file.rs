@@ -224,6 +224,7 @@ pub(crate) async fn import(
     }
     core.audit(actor, "core", None, "", "state-imported");
     core.reload_config();
+    core.refresh_plugin_findings(None);
     Ok(Reply::result(json!({
         "imported": true,
         "settings": settings.len(),

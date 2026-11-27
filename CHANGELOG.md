@@ -28,6 +28,8 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 - `ibexwalld --version`, `--help` or a mistyped option no longer start a second
   daemon that takes over the socket of the running service: they print, or are
   refused.
+- Turning a protection on, by hand or by importing settings, checks it at
+  once, so the first run also lists what the new ones need.
 
 ## 0.7.0 (2026-11-27)
 

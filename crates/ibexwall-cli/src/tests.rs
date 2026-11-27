@@ -160,3 +160,68 @@ fn system_snapshots_are_named_where_they_matter() {
         "system snapshots: off\nnot available here: snapper is not installed\n"
     );
 }
+
+/// A core that answers every call with one reply.
+struct OneReply(serde_json::Value);
+
+impl ibexwall_varlink::Handler for OneReply {
+    fn handle(
+        &self,
+        _call: ibexwall_varlink::Call,
+        out: tokio::sync::mpsc::Sender<ibexwall_varlink::Reply>,
+    ) -> ibexwall_varlink::futures_handle::BoxHandle {
+        let reply = ibexwall_varlink::Reply::result(self.0.clone());
+        ibexwall_varlink::futures_handle::BoxHandle::new(async move {
+            let _ = out.send(reply).await;
+        })
+    }
+}
+
+async fn check_against(name: &str, reply: serde_json::Value) -> Result<Finish, CliError> {
+    let socket = std::env::temp_dir().join(format!("ibx-cli-{name}-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let info = ibexwall_varlink::ServiceInfo {
+        vendor: "test".into(),
+        product: "ibexwall".into(),
+        version: "1".into(),
+        url: String::new(),
+        interfaces: Default::default(),
+    };
+    tokio::spawn(ibexwall_varlink::serve(
+        listener,
+        info,
+        std::sync::Arc::new(OneReply(reply)),
+    ));
+    let mut client = ibexwall_varlink::Client::connect(&socket).await.unwrap();
+    let cli = Cli::parse_from(["ibexctl", "--json", "check"]);
+    let result = dispatch(&cli, &mut client).await;
+    let _ = std::fs::remove_file(&socket);
+    result
+}
+
+/// A check that could not run is an error, with findings or without: success
+/// would tell a script that the machine was looked at.
+#[tokio::test]
+async fn a_check_that_could_not_run_is_an_error() {
+    let finding = json!({ "severity": "low", "id": "x.y", "plugin": "p" });
+    for (name, findings) in [("none", json!([])), ("some", json!([finding]))] {
+        let result = check_against(
+            name,
+            json!({ "findings": findings, "failed": ["system.posture"] }),
+        )
+        .await;
+        let Err(CliError::Other(error)) = result else {
+            panic!("{name}: a failed check passed");
+        };
+        assert!(error.to_string().contains("system.posture"), "{error}");
+    }
+    assert!(matches!(
+        check_against("clean", json!({ "findings": [], "failed": [] })).await,
+        Ok(Finish::Done)
+    ));
+    assert!(matches!(
+        check_against("found", json!({ "findings": [finding], "failed": [] })).await,
+        Ok(Finish::Findings(1))
+    ));
+}

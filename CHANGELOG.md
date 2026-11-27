@@ -36,6 +36,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   A persistence baseline accepted earlier reports the new autostart entry once.
 - Desktop app: names the protections a check could not reach, instead of
   showing their old results without a word.
+- `ibexctl check` exits with 1 again when a plugin could not be checked, one
+  refused for its signature included; since the change that lets the other
+  checks go on, it exited as if all had been checked.
 
 ## 0.7.0 (2026-11-27)
 

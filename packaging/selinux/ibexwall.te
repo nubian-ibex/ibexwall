@@ -142,6 +142,32 @@ logging_send_syslog_msg(ibexwall_mcp_t)
 
 ########################################
 #
+# The scans the plugins start
+#
+
+# systemd opens a scan's output file, in the state directory, before the
+# scanner starts.
+manage_files_pattern(init_t, ibexwall_var_lib_t, ibexwall_var_lib_t)
+
+# nmap runs in a domain of its own and writes its report to the file systemd
+# opened for it.
+optional_policy(`
+	gen_require(`
+		type traceroute_t;
+	')
+	allow traceroute_t ibexwall_var_lib_t:file { append getattr write };
+')
+
+# ClamAV runs in a domain of its own and appends to the log systemd opened.
+optional_policy(`
+	gen_require(`
+		type antivirus_t;
+	')
+	allow antivirus_t ibexwall_var_lib_t:file { append getattr };
+')
+
+########################################
+#
 # The plugins
 #
 

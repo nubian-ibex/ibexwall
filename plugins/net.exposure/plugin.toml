@@ -30,7 +30,7 @@ unit_actions = ["start", "enable", "disable"]
 
 [sandbox]
 user = "dynamic"
-capabilities = []
+capabilities = ["CAP_DAC_READ_SEARCH"]
 read_paths = ["/var/lib/ibexwall/exposure", "/proc/net", "/usr/bin", "/etc/os-release", "/etc/systemd/system"]
 network = false
 

@@ -20,6 +20,11 @@ Component, capability and reason. Reviewed at every phase.
 - Plugins (dev.echo): no capabilities, `DynamicUser` unit text generated
   from the manifest and covered by tests. In F1 the VM runs the plugin as
   a direct child of the daemon; unit-based launch arrives with packaging.
+- Plugins that read their own results or baseline under `/var/lib/ibexwall`
+  (`endpoint.av`, `endpoint.persistence`, `endpoint.rootkit`, `net.exposure`,
+  `system.openscap`): `CAP_DAC_READ_SEARCH`, because that directory is 0750 and
+  root's. It also lets them read any other file; `endpoint.av` and
+  `endpoint.persistence` rely on that for the folders they watch.
 - polkit subject: `unix-process` with pid and start-time.
   pidfd subjects remain a tracked follow-up.
 - ibexwall-dns (user `ibexwall-dns`): `CAP_NET_BIND_SERVICE` only, no

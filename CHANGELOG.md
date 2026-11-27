@@ -20,6 +20,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Fixed
 
+- The open ports scan shows its results: the plugin could not enter the state
+  directory where nmap's output is, so the scan ran and nothing appeared. It
+  now holds `CAP_DAC_READ_SEARCH`, as the other scan plugins do.
 - "Check now" no longer fails as a whole when one plugin is slow: the rest
   are still checked, the command line says which plugin could not be
   checked, and a check now waits up to five minutes per plugin (a full

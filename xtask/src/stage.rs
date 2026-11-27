@@ -548,6 +548,44 @@ mod tests {
         );
     }
 
+    /// The state directory is 0750 and root's: a plugin that reads its results
+    /// there runs as root or holds the capability to walk in.
+    #[test]
+    fn plugins_that_read_the_state_directory_can_enter_it() {
+        let mut readers = 0;
+        for entry in std::fs::read_dir(workspace().join("plugins")).unwrap() {
+            let path = entry.unwrap().path().join("plugin.toml");
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let manifest: ibexwall_proto::Manifest = toml::from_str(&text).unwrap();
+            let state = ibexwall_proto::names::STATE_DIR;
+            if !manifest
+                .sandbox
+                .read_paths
+                .iter()
+                .any(|p| p.starts_with(state))
+            {
+                continue;
+            }
+            readers += 1;
+            assert!(
+                matches!(manifest.sandbox.user, ibexwall_proto::SandboxUser::Root)
+                    || manifest
+                        .sandbox
+                        .capabilities
+                        .iter()
+                        .any(|c| c == "CAP_DAC_READ_SEARCH"),
+                "{} cannot enter {state}",
+                manifest.id
+            );
+        }
+        assert!(
+            readers >= 5,
+            "only {readers} plugins read the state directory"
+        );
+    }
+
     #[test]
     fn only_ibexwalls_own_directories_are_owned_by_the_packages() {
         let dirs = owned_directories(

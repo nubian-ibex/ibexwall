@@ -328,6 +328,14 @@ pub fn run_stage(options: &Options) -> Result<()> {
             0o644,
             Package::Desktop,
         )?;
+        put(
+            dest,
+            &mut files,
+            "/etc/xdg/autostart/com.ibexwall.Agent.desktop",
+            &pk.join("desktop/com.ibexwall.Agent.desktop"),
+            0o644,
+            Package::Desktop,
+        )?;
         for size in ["32x32", "64x64", "128x128", "256x256", "512x512"] {
             put(
                 dest,
@@ -514,6 +522,31 @@ fn relative_to(from: &str, to: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn packaged(file: &str) -> String {
+        std::fs::read_to_string(workspace().join("packaging").join(file)).unwrap()
+    }
+
+    #[test]
+    fn the_autostart_entry_starts_the_agents_unit() {
+        let exec = format!(
+            "Exec=systemctl --user restart {}",
+            ibexwall_proto::names::UNIT_AGENT
+        );
+        let entry = packaged("desktop/com.ibexwall.Agent.desktop");
+        assert!(entry.lines().any(|line| line == exec), "no `{exec}`");
+    }
+
+    /// A user manager sets a bounding set only inside a user namespace, so the
+    /// line stops the agent where those are off (an opt-in of system.sysctl).
+    #[test]
+    fn the_agent_starts_without_user_namespaces() {
+        assert!(
+            !packaged("systemd/ibexwall-agent.service")
+                .lines()
+                .any(|line| line.starts_with("CapabilityBoundingSet="))
+        );
+    }
 
     #[test]
     fn only_ibexwalls_own_directories_are_owned_by_the_packages() {

@@ -82,7 +82,8 @@ All three formats run the same steps (`scripts.sh`, installed as
 
 - install: create the users and directories, switch on the control socket and
   every plugin's socket (a preset), and start them. The resolver, the
-  connection monitor, the MCP server and the session agent stay off until used.
+  connection monitor and the MCP server stay off until used. The desktop
+  package's autostart entry starts the session agent at the next login.
 - upgrade: the same, then restart the daemon and the plugin services on the
   new files; the changes already made, the history and the firewall stay.
 - removal: stop taking connections, run `ibexwalld --cleanup`, then stop and

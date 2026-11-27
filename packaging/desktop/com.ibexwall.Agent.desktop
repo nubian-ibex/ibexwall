@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Starts the session agent at login on any desktop that follows XDG
+# autostart; not every one activates graphical-session.target. To turn it off
+# for everyone: systemctl --global mask ibexwall-agent.service
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=IbexWall session agent
+Name[pt_BR]=Agente de sessão do IbexWall
+Name[es]=Agente de sesión de IbexWall
+Name[fr]=Agent de session IbexWall
+Name[de]=IbexWall-Sitzungsagent
+Comment=Security notifications and questions about connections
+Comment[pt_BR]=Notificações de segurança e perguntas sobre conexões
+Comment[es]=Notificaciones de seguridad y preguntas sobre conexiones
+Comment[fr]=Notifications de sécurité et questions sur les connexions
+Comment[de]=Sicherheitsmeldungen und Fragen zu Verbindungen
+Exec=systemctl --user restart ibexwall-agent.service
+Icon=com.ibexwall.IbexWall
+Terminal=false
+NoDisplay=true

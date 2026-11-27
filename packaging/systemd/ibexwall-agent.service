@@ -16,8 +16,10 @@ PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
-CapabilityBoundingSet=
 LockPersonality=yes
+# No CapabilityBoundingSet: the process has no capability, and a user manager
+# can set one only inside a user namespace, so the unit would fail where those
+# are off. Without them the file system protections above are skipped.
 # Not set on purpose: the agent starts the desktop app (--prompt) as a child
 # of this unit, and its WebKit engine needs a JIT (no MemoryDenyWriteExecute),
 # user namespaces for its own sandbox (no RestrictNamespaces) and a wide

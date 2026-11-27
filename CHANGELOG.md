@@ -30,6 +30,10 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   refused.
 - Turning a protection on, by hand or by importing settings, checks it at
   once, so the first run also lists what the new ones need.
+- The session agent now starts at login, on any desktop with XDG autostart:
+  nothing started it before, so its notifications and the captive portal
+  watch never ran. It also starts where user namespaces are turned off.
+  A persistence baseline accepted earlier reports the new autostart entry once.
 
 ## 0.7.0 (2026-11-27)
 

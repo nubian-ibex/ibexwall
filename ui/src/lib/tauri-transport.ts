@@ -114,9 +114,9 @@ export class TauriTransport implements Transport {
     return plugin ? all.filter((f) => f.plugin === plugin) : all;
   }
 
-  async runChecks(): Promise<{ findings: Finding[]; failed: string[] }> {
+  async runChecks(plugin?: string): Promise<{ findings: Finding[]; failed: string[] }> {
     // One reply, two fields; the helper takes a single key.
-    const reply = await invoke<Record<string, unknown>>('run_checks');
+    const reply = await invoke<Record<string, unknown>>('run_checks', { plugin: plugin ?? null });
     return {
       findings: (reply.findings ?? []) as Finding[],
       failed: (reply.failed ?? []) as string[],

@@ -3,11 +3,14 @@
   // and, when it has one, a suggested change to review. It is information:
   // nothing here is a failure and nothing is applied without the usual
   // review.
+  import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
+  import { changes } from '../lib/changes.svelte';
   import { t } from '../lib/i18n.svelte';
   import type { Finding } from '../gen/contracts';
   import Button from './Button.svelte';
   import ChangeFlow from './ChangeFlow.svelte';
+  import ScanControls from './ScanControls.svelte';
 
   let {
     plugin,
@@ -21,12 +24,16 @@
   let notes = $state<Finding[]>([]);
   let reviewing = $state<string | null>(null);
 
-  $effect(() => {
+  function load(id: string) {
     void app.transport
-      .listFindings(plugin)
+      .listFindings(id)
       .then((all) => (notes = all.filter((f) => f.id.startsWith('detect.'))))
       .catch(() => (notes = []));
-  });
+  }
+
+  $effect(() => load(plugin));
+  // A change may have started a scan, or undone one.
+  onMount(() => changes.onApplied(() => load(plugin)));
 
   function patchOf(note: Finding): Record<string, unknown> | null {
     const text = note.args?.patch;
@@ -45,6 +52,9 @@
   <section class="found" aria-labelledby={`found-${note.id}`}>
     <h2 id={`found-${note.id}`}>{t(note.title_key, note.args)}</h2>
     <p>{t(note.summary_key, note.args)}</p>
+    {#if note.args?.scan}
+      <ScanControls {plugin} state={note.args.scan} onchecked={() => load(plugin)} />
+    {/if}
     {#if patch}
       {#if onuse}
         <Button onclick={() => onuse(patch)}>{t('detected-use')}</Button>

@@ -538,6 +538,13 @@ remote-cert-replace = Zertifikat ersetzen
 remote-cert-never-shown = Der private Schlüssel wird erstellt, wenn Sie die Änderung anwenden. Er wird nie angezeigt und bleibt nur für den MCP-Server lesbar.
 detected-use = Diesen Vorschlag verwenden
 detected-review = Vorgeschlagene Änderung prüfen
+scan-now = Jetzt prüfen
+scan-every = Wiederholen
+scan-hourly = Stündlich
+scan-daily = Täglich
+scan-weekly = Wöchentlich
+scan-schedule = Planen
+scan-check-again = Erneut prüfen
 
 nav-hardening = Härtung
 hardening-title = Härtung

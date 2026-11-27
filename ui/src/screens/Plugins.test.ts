@@ -39,6 +39,25 @@ describe('Plugins', () => {
     expect(screen.queryByRole('button', { name: /review and apply/i })).toBeNull();
   });
 
+  it('offers no empty change form to a plugin whose changes are scans', async () => {
+    const transport = new FixtureTransport('attention');
+    const [first] = await transport.listPlugins();
+    if (!first) throw new Error('the fixture has no plugin');
+    const as = (id: string) => async () => [{ ...first, id, kinds: ['check', 'control'] }];
+    for (const [id, forms] of [
+      ['net.example', 1],
+      ['endpoint.rootkit', 0],
+    ] as const) {
+      transport.listPlugins = as(id) as typeof transport.listPlugins;
+      app.useTransport(transport);
+      const view = renderScreen(Plugins);
+      await app.refresh();
+      await fireEvent.click(await screen.findByRole('button', { name: /detail/i }));
+      expect(screen.queryAllByRole('button', { name: /review and apply/i })).toHaveLength(forms);
+      view.unmount();
+    }
+  });
+
   it('speaks Portuguese', async () => {
     i18n.set('pt-BR');
     await show();

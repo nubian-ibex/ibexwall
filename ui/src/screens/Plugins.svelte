@@ -10,6 +10,9 @@
   import StateMessage from '../components/StateMessage.svelte';
   import Switch from '../components/Switch.svelte';
 
+  /** Their changes are scans, started from the note: an empty change is refused. */
+  const SCAN_PLUGINS = ['endpoint.rootkit', 'net.exposure', 'system.openscap'];
+
   let selected = $state<PluginInfo | null>(null);
   let manifest = $state<Record<string, unknown> | null>(null);
   let busy = $state(false);
@@ -143,7 +146,7 @@
               <p class="muted">{t('plugins-no-findings')}</p>
             {/if}
 
-            {#if (plugin.kinds ?? []).includes('control')}
+            {#if (plugin.kinds ?? []).includes('control') && !SCAN_PLUGINS.includes(plugin.id)}
               <ChangeFlow plugin={plugin.id} />
             {/if}
           </section>

@@ -82,11 +82,18 @@ command!(list_apps, "ListApps");
 command!(get_firewall, "GetFirewall");
 command!(list_plugins, "ListPlugins");
 command!(list_findings, "ListFindings");
-command!(run_checks, "RunChecks");
 command!(history, "History");
 command!(list_restore_points, "ListRestorePoints");
 command!(list_prompts, "ListPrompts");
 command!(list_compliance_profiles, "ListComplianceProfiles");
+
+/// All enabled plugins, or the one named.
+#[tauri::command]
+async fn run_checks(plugin: Option<String>) -> Result<Value, Value> {
+    core("RunChecks", json!({ "plugin": plugin }))
+        .await
+        .map_err(|e| err_text(&e))
+}
 
 #[tauri::command]
 async fn get_compliance(profile: String) -> Result<Value, Value> {

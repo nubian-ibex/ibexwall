@@ -3,11 +3,19 @@
 
 # STATUS
 
-Last updated: 2026-11-27 (0.7.0 in development)
+Last updated: 2026-11-27 (0.7.0 published, 0.8 in progress)
 
 ## Current phase
 
-**Now: 0.7.0 published 2026-11-27** (latest release). Verified before
+**Now: 0.8** on branch `v0.8.0-dev`, plan approved in
+`docs/plans/v0.8-checks-and-scans.md`. On `main` after 0.7.0 and unreleased: folded sections and plugin
+state dots in the app, the missing exposed-ports name, and checks that go on
+when one plugin is slow. The stale screen after a change, listed as fixed in
+the 0.7.0 changelog, can still happen with a slow check enabled (see the plan).
+The branch protection of `main`, left incomplete after two forced pushes on
+2026-11-27, was restored the same day.
+
+**0.7.0 published 2026-11-27** (latest release). Verified before
 publishing: CI green on main; the 24-run release matrix on the release
 commit (`f10` and `desktop` on five distros, `snapshots` on three,
 `firewall-on`/`f5`/`audit` on two, `f3` on three, `dns-nm` on Fedora and

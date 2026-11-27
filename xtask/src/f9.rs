@@ -37,6 +37,14 @@ apply_plan() {
   if echo "$OUT" | grep -Eq '"state": "(failed|rolled_back)"'; then echo "THE CHANGE DID NOT STAY: $OUT"; return 1; fi
 }
 confirm_tx() { sudo ibexctl confirm "$TX" >/dev/null || { echo "CONFIRM FAILED"; return 1; }; }
+# A scan is started without waiting for it: this waits for its unit to end.
+scan_done() {
+  for _ in $(seq 1 900); do
+    [ "$(systemctl is-active "$1")" = activating ] || return 0
+    sleep 2
+  done
+  echo "THE SCAN IS STILL RUNNING: $1"; return 1
+}
 # Can this machine open a TCP connection to $1:$2 within 4 seconds?
 reach() { timeout 4 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null; }
 # Every table but ours, as a digest: proof that nothing else was touched.
@@ -549,8 +557,21 @@ assert n["severity"]=="info"
 print(n["args"]["case"])'; }
 [ "$(note)" = ready ] || { echo "THE NOTE SHOULD SAY READY: $(note)"; exit 1; }
 
+UNIT=ibexwall-rootkit-scan.service
+# The apply returns while the scan runs, the plugin says so, no second scan is
+# planned, and an undo stops it.
+apply_plan endpoint.rootkit --set action=scan
+[ "$(systemctl is-active $UNIT)" = activating ] || { echo "THE SCAN IS NOT RUNNING AFTER THE APPLY: $(systemctl is-active $UNIT)"; exit 1; }
+[ "$(note)" = running ] || { echo "THE NOTE SHOULD SAY RUNNING: $(note)"; exit 1; }
+if sudo ibexctl plan endpoint.rootkit --set action=scan --json >/dev/null 2>&1; then echo "A SECOND SCAN WAS PLANNED"; exit 1; fi
+sudo ibexctl rollback "$TX" --json >/dev/null || { echo "ROLLBACK OF A RUNNING SCAN FAILED"; exit 1; }
+[ "$(systemctl is-active $UNIT)" != activating ] || { echo "THE UNDO LEFT THE SCAN RUNNING"; exit 1; }
+if pgrep -f 'rkhunter --check' >/dev/null; then echo "RKHUNTER IS STILL RUNNING AFTER THE UNDO"; exit 1; fi
+echo "METRIC: the apply returned with the scan running, and the undo stopped it"
+
 apply_plan endpoint.rootkit --set action=scan
 SCAN_TX=$TX
+scan_done $UNIT
 sudo test -f /var/lib/ibexwall/rootkit/scan.out || { echo "NO SCAN OUTPUT"; sudo journalctl -u ibexwall-rootkit-scan -n 15 --no-pager; exit 1; }
 sudo ibexctl check endpoint.rootkit --json > /tmp/rk-check.json 2>/dev/null || true
 python3 - <<'PYEOF'
@@ -579,6 +600,7 @@ sudo ibexctl plugins enable net.exposure >/dev/null
 if sudo ibexctl plan net.exposure --set action=scan --set target=8.8.8.8 --json >/dev/null 2>&1; then echo "A TARGET WAS ACCEPTED"; exit 1; fi
 apply_plan net.exposure --set action=scan
 EXP_TX=$TX
+scan_done ibexwall-exposure-scan.service
 sudo test -f /var/lib/ibexwall/exposure/nmap.xml || { echo "NO NMAP OUTPUT"; sudo journalctl -u ibexwall-exposure-scan -n 8 --no-pager; exit 1; }
 # The command holds this machine's addresses and nothing else.
 UNIT=$(sudo cat /etc/systemd/system/ibexwall-exposure-scan.service)
@@ -624,6 +646,7 @@ fi
 if sudo ibexctl plan system.openscap --set action=scan --set profile=no_such_profile --json >/dev/null 2>&1; then echo "A MADE-UP PROFILE WAS PLANNED"; exit 1; fi
 apply_plan system.openscap --set action=scan
 SCAP_TX=$TX
+scan_done ibexwall-openscap-scan.service
 sudo test -s /var/lib/ibexwall/openscap/results.xml || { echo "NO RESULTS"; sudo journalctl -u ibexwall-openscap-scan -n 15 --no-pager; exit 1; }
 sudo ibexctl check system.openscap --json > /tmp/scap-check.json 2>/dev/null || true
 python3 - <<'PYEOF'

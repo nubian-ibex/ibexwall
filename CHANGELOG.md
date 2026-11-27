@@ -10,10 +10,12 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Added
 
-- Desktop app: scan now or on a schedule for the rootkit, OpenSCAP and open
-  ports plugins. A scan no longer holds the change until it ends: it runs on,
-  the plugin says so, and undoing it stops it. On Fedora, missing OpenSCAP
-  content comes with the command that installs it.
+- Desktop app: scan now or on a schedule for the antimalware, rootkit,
+  OpenSCAP and open ports plugins. A scan no longer holds the change until it
+  ends: it runs on, the plugin says so, and undoing it stops it. A scan that
+  names no folder (antimalware) or profile (OpenSCAP) keeps the ones chosen
+  before. On Fedora, missing OpenSCAP content comes with the command that
+  installs it.
 - Desktop app: the sidebar keeps every screen and shows a small dot with
   each plugin's state; Hardening, posture and firewall fold away what is
   already in place, so the screens open on what still needs attention.

@@ -9,3 +9,7 @@ av-noscanner-summary = Installez ClamAV (et YARA, pour des règles personnalisé
 av-may-affect-load = Une analyse lit de nombreux fichiers et ralentit l'ordinateur pendant son exécution.
 av-selinux-title = SELinux empêche ClamAV de lire vos fichiers
 av-selinux-summary = Une analyse s'exécuterait sans rien voir. Autorisez-la avec : sudo setsebool -P antivirus_can_scan_system on
+detect-av-title = Analyse antimalveillance
+detect-av-ready = Une analyse vérifie : { $paths }. D'autres dossiers se choisissent avec : ibexctl plan endpoint.av --set action=scan --set paths=/dossier
+detect-av-running = Une analyse est en cours sur { $paths }. Elle peut être longue ; revérifiez pour voir son résultat. L'annuler dans l'historique l'arrête.
+detect-av-scanned = Une analyse a été exécutée ; ce qu'elle a signalé est listé ci-dessus. Une nouvelle vérifie : { $paths }

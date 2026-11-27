@@ -11,7 +11,7 @@
   import Switch from '../components/Switch.svelte';
 
   /** Their changes are scans, started from the note: an empty change is refused. */
-  const SCAN_PLUGINS = ['endpoint.rootkit', 'net.exposure', 'system.openscap'];
+  const SCAN_PLUGINS = ['endpoint.av', 'endpoint.rootkit', 'net.exposure', 'system.openscap'];
 
   let selected = $state<PluginInfo | null>(null);
   let manifest = $state<Record<string, unknown> | null>(null);

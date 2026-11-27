@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 use ibexwall_proto::{
     CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Op, Severity, UnitAction,
 };
+use ibexwall_sdk::detect::detected;
+use ibexwall_sdk::scanner::running;
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -141,6 +143,29 @@ fn timer_unit(every: &str) -> String {
     )
 }
 
+/// The folders and the database of the last scan or schedule, as recorded.
+fn last_choice(sandbox: &Sandbox) -> (Vec<String>, String) {
+    let record: Value = sandbox
+        .read(CONFIG_FILE)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let paths = record["paths"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let database = record["database"].as_str().unwrap_or_default().to_string();
+    (paths, database)
+}
+
+/// The folders scanned when none was ever chosen.
+fn default_paths() -> Vec<String> {
+    vec!["/tmp".into(), "/var/tmp".into()]
+}
+
 fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
     let schedule = match config.action.as_str() {
         "scan" => false,
@@ -152,6 +177,9 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             ));
         }
     };
+    if !schedule && running(sandbox, SERVICE_UNIT) {
+        return Err(PluginError::invalid("action", "a scan is already running"));
+    }
     let clam = sandbox.exists(CLAMSCAN);
     let yara = sandbox.exists(YARA);
     if !clam && !yara {
@@ -160,10 +188,17 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             "neither ClamAV nor YARA is installed; IbexWall installs no software",
         ));
     }
-    let paths: Vec<String> = if config.paths.is_empty() {
-        vec!["/tmp".into(), "/var/tmp".into()]
+    // A scan rewrites the unit a schedule runs too, so a change that names
+    // nothing keeps what was chosen before.
+    let (paths, database) = if config.paths.is_empty() && config.database.is_empty() {
+        last_choice(sandbox)
     } else {
-        config.paths.clone()
+        (config.paths.clone(), config.database.clone())
+    };
+    let paths = if paths.is_empty() {
+        default_paths()
+    } else {
+        paths
     };
     if paths.len() > MAX_PATHS {
         return Err(PluginError::invalid("paths", "at most 8 folders"));
@@ -174,7 +209,7 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             format!("`{bad}` is not a plain absolute path"),
         ));
     }
-    if !config.database.is_empty() && !safe_path(&config.database) {
+    if !database.is_empty() && !safe_path(&database) {
         return Err(PluginError::invalid(
             "database",
             "not a plain absolute path",
@@ -195,7 +230,8 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
         owner: "root".into(),
         group: "root".into(),
     };
-    let record = serde_json::json!({ "paths": paths, "database": config.database, "clamav": clam, "yara": yara });
+    let record =
+        serde_json::json!({ "paths": paths, "database": database, "clamav": clam, "yara": yara });
     let mut ops = vec![
         // systemd opens YARA's log before it makes a state directory, so the
         // directory has to exist when the unit first runs.
@@ -203,7 +239,7 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             "/var/lib/ibexwall/av/.managed",
             "# Managed by IbexWall (endpoint.av).\n".into(),
         ),
-        file(SERVICE_FILE, service_unit(&paths, &config.database, yara)),
+        file(SERVICE_FILE, service_unit(&paths, &database, yara)),
         file(CONFIG_FILE, format!("{record}\n")),
     ];
     if yara {
@@ -217,10 +253,10 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             now: Some(true),
         });
     }
-    // The first run: a oneshot, so the start returns when the scan is done.
+    // The first run. A scan takes long: the apply must not wait for it.
     ops.push(Op::SystemdUnit {
         unit: SERVICE_UNIT.into(),
-        action: UnitAction::Start,
+        action: UnitAction::StartDetached,
         now: None,
     });
     Ok(ops)
@@ -365,6 +401,10 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
         .iter()
         .filter_map(|p| sandbox.read(p))
         .collect();
+    // While a scan runs the logs are only partly written: nothing in them yet
+    // is not a clean result.
+    let busy = running(sandbox, SERVICE_UNIT);
+    let scanned = !logs.is_empty();
     let outcome = match logs.is_empty() {
         true => CheckOutcome::NotAssessed, // never scanned
         false => {
@@ -393,7 +433,9 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
                     )]),
                 ));
             }
-            if detections.is_empty() {
+            if detections.is_empty() && busy {
+                CheckOutcome::NotAssessed
+            } else if detections.is_empty() {
                 CheckOutcome::Pass
             } else {
                 CheckOutcome::Fail
@@ -405,6 +447,22 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
         severity: Severity::High,
         outcome,
     });
+    let (paths, _) = last_choice(sandbox);
+    let paths = if paths.is_empty() {
+        default_paths()
+    } else {
+        paths
+    };
+    let (case, scan) = match (busy, scanned) {
+        (true, _) => ("running", "running"),
+        (false, true) => ("scanned", "available"),
+        (false, false) => ("ready", "available"),
+    };
+    let args = BTreeMap::from([
+        ("paths".to_string(), paths.join(", ")),
+        ("scan".to_string(), scan.to_string()),
+    ]);
+    findings.push(detected("endpoint.av", "av", case, args, None, detected_at));
     CheckReport { results, findings }
 }
 
@@ -428,6 +486,15 @@ mod tests {
             std::fs::write(full, content).unwrap();
         }
         (root.clone(), Sandbox::at(root))
+    }
+
+    /// The findings other than the note on what a scan would cover.
+    fn claims(report: &CheckReport) -> Vec<&Finding> {
+        report
+            .findings
+            .iter()
+            .filter(|f| !f.id.starts_with("detect."))
+            .collect()
     }
 
     fn cfg(value: Value) -> Config {
@@ -475,7 +542,7 @@ mod tests {
                 .any(|o| matches!(o, Op::FileWrite { path, .. } if path == RULES_FILE))
         );
         assert!(
-            matches!(ops.last(), Some(Op::SystemdUnit { unit, action: UnitAction::Start, .. }) if unit == SERVICE_UNIT)
+            matches!(ops.last(), Some(Op::SystemdUnit { unit, action: UnitAction::StartDetached, .. }) if unit == SERVICE_UNIT)
         );
         assert!(
             !ops.iter()
@@ -570,7 +637,7 @@ mod tests {
         let (r3, ready) = tree(&[(CLAMSCAN, ""), ("/var/lib/clamav/main.cvd", "x")]);
         let report = evaluate(&ready, "now");
         assert!(
-            report.findings.is_empty(),
+            claims(&report).is_empty(),
             "scanner and signatures, never scanned: nothing claimed"
         );
         for r in [r1, r2, r3] {
@@ -601,7 +668,7 @@ mod tests {
                 "1 1\n",
             ),
         ]);
-        assert!(evaluate(&allowed, "now").findings.is_empty());
+        assert!(claims(&evaluate(&allowed, "now")).is_empty());
         // Permissive, or no SELinux at all: not this plugin's business.
         let (r3, permissive) = tree(&[
             (CLAMSCAN, ""),
@@ -612,7 +679,7 @@ mod tests {
                 "0 0\n",
             ),
         ]);
-        assert!(evaluate(&permissive, "now").findings.is_empty());
+        assert!(claims(&evaluate(&permissive, "now")).is_empty());
         for r in [r1, r2, r3] {
             std::fs::remove_dir_all(r).unwrap();
         }
@@ -640,5 +707,52 @@ mod tests {
             CheckOutcome::Pass
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_running_scan_is_said_so_not_called_clean_and_not_started_twice() {
+        let running = ("/run/systemd/units/invocation:ibexwall-av-scan.service", "");
+        let (root, sandbox) = tree(&[
+            (CLAMSCAN, ""),
+            ("/var/lib/clamav/main.cvd", "x"),
+            (CLAM_LOG, ""),
+            running,
+        ]);
+        let report = evaluate(&sandbox, "now");
+        assert_eq!(
+            report.results.last().unwrap().outcome,
+            CheckOutcome::NotAssessed
+        );
+        let note = report.findings.last().unwrap();
+        assert_eq!(note.summary_key, "detect-av-running");
+        assert_eq!(note.args["scan"], "running");
+        let err = plan(&sandbox, &cfg(json!({ "action": "scan" }))).unwrap_err();
+        assert!(err.to_string().contains("already running"), "{err}");
+        assert!(plan(&sandbox, &cfg(json!({ "action": "schedule" }))).is_ok());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_scan_that_names_no_folder_keeps_the_ones_chosen_before_and_says_them() {
+        let stored = r#"{"paths":["/srv/files"],"database":"","clamav":true,"yara":false}"#;
+        let (r1, chosen) = tree(&[(CLAMSCAN, ""), (CONFIG_FILE, stored)]);
+        let ops = plan(&chosen, &cfg(json!({ "action": "scan" }))).unwrap();
+        assert!(ops.iter().any(
+            |o| matches!(o, Op::FileWrite { path, content, .. } if path == SERVICE_FILE && content.contains("/srv/files") && !content.contains("/var/tmp /"))
+        ));
+        let named = plan(&chosen, &cfg(json!({ "action": "scan", "paths": "/opt" }))).unwrap();
+        assert!(named.iter().any(
+            |o| matches!(o, Op::FileWrite { path, content, .. } if path == SERVICE_FILE && content.contains(" /opt\n") && !content.contains("/srv/files"))
+        ));
+        let note = |sandbox: &Sandbox| evaluate(sandbox, "now").findings.pop().unwrap();
+        assert_eq!(note(&chosen).args["paths"], "/srv/files");
+        assert_eq!(note(&chosen).args["scan"], "available");
+        assert_eq!(note(&chosen).summary_key, "detect-av-ready");
+        let (r2, fresh) = tree(&[(CLAMSCAN, ""), (CLAM_LOG, "")]);
+        assert_eq!(note(&fresh).args["paths"], "/tmp, /var/tmp");
+        assert_eq!(note(&fresh).summary_key, "detect-av-scanned");
+        for r in [r1, r2] {
+            std::fs::remove_dir_all(r).unwrap();
+        }
     }
 }

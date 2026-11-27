@@ -9,3 +9,7 @@ av-noscanner-summary = Installieren Sie ClamAV (und YARA für eigene Regeln) aus
 av-may-affect-load = Ein Scan liest viele Dateien und verlangsamt den Computer, solange er läuft.
 av-selinux-title = SELinux hindert ClamAV daran, Ihre Dateien zu lesen
 av-selinux-summary = Ein Scan würde laufen und nichts sehen. Erlauben Sie es mit: sudo setsebool -P antivirus_can_scan_system on
+detect-av-title = Schadsoftware-Prüfung
+detect-av-ready = Eine Prüfung untersucht: { $paths }. Andere Ordner wählen Sie mit: ibexctl plan endpoint.av --set action=scan --set paths=/ordner
+detect-av-running = Eine Prüfung von { $paths } läuft. Sie kann lange dauern; prüfen Sie erneut, um das Ergebnis zu sehen. Wenn Sie sie im Verlauf rückgängig machen, wird sie abgebrochen.
+detect-av-scanned = Eine Prüfung ist gelaufen; was sie gemeldet hat, steht oben. Eine neue untersucht: { $paths }

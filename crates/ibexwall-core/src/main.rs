@@ -10,21 +10,60 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use ibexwall_proto::names;
 
+const USAGE: &str = "usage: ibexwalld [--version | --help | --cleanup | --dev-key=PATH]";
+
+enum Command {
+    Serve { dev_key: Option<PathBuf> },
+    Cleanup,
+    Version,
+    Help,
+}
+
+/// Anything not listed is refused: starting a daemon takes over the socket of
+/// the one that is running.
+fn parse(args: &[String]) -> Option<Command> {
+    match args {
+        [] => Some(Command::Serve { dev_key: None }),
+        [arg] => match arg.as_str() {
+            "--cleanup" => Some(Command::Cleanup),
+            "--version" | "-V" => Some(Command::Version),
+            "--help" | "-h" => Some(Command::Help),
+            other => other.strip_prefix("--dev-key=").map(|key| Command::Serve {
+                dev_key: Some(PathBuf::from(key)),
+            }),
+        },
+        _ => None,
+    }
+}
+
 fn main() {
-    if let Err(err) = run() {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let Some(command) = parse(&args) else {
+        eprintln!("ibexwalld: unknown arguments: {}\n{USAGE}", args.join(" "));
+        std::process::exit(2);
+    };
+    let result = match command {
+        Command::Version => {
+            println!("ibexwalld {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        Command::Help => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        Command::Cleanup => cleanup(),
+        Command::Serve { dev_key } => serve(dev_key),
+    };
+    if let Err(err) = result {
         eprintln!("ibexwalld: {err:#}");
         std::process::exit(1);
     }
 }
 
-fn run() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("--cleanup") {
-        return cleanup();
-    }
-    let dev_key = std::env::args()
-        .nth(1)
-        .and_then(|arg| arg.strip_prefix("--dev-key=").map(PathBuf::from));
-
+fn serve(dev_key: Option<PathBuf>) -> Result<()> {
     init_tracing();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()

@@ -25,6 +25,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 - The screens follow a change or an undo while a slow check runs: plugins are
   checked side by side, so a slow one delays only itself. The fix announced in
   0.7.0 still waited behind slow checks.
+- `ibexwalld --version`, `--help` or a mistyped option no longer start a second
+  daemon that takes over the socket of the running service: they print, or are
+  refused.
 
 ## 0.7.0 (2026-11-27)
 

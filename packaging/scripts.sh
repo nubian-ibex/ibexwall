@@ -9,7 +9,8 @@
 #   post_install    users, tmpfiles, and the sockets switched on and started
 #   post_upgrade    the same, then the running parts restarted on the new files
 #   pre_remove      on a removal (not an upgrade): undo what IbexWall changed
-#                   on the machine, then stop and disable its units
+#                   on the machine, take the scanners' reports that belong to
+#                   no package, then stop and disable its units
 #   post_remove     the unit files are gone: tell systemd
 #
 # Nothing here ever fails the package operation: a step that cannot run (no
@@ -74,6 +75,9 @@ pre_remove() {
         # The monitor first: it wants the daemon and restarts when the
         # daemon goes, which would start the daemon again mid-removal.
         systemctl disable --now ibexwall-monitor.service >/dev/null 2>&1 || true
+        # ClamAV cannot write into the state directory, so its report is its
+        # own; it belongs to no package and the removal takes it away.
+        rm -f /var/lib/clamav/ibexwall-av-scan.log
         # Stop taking connections, then undo, then stop the rest.
         systemctl stop ibexwalld.socket ibexwalld.service >/dev/null 2>&1 || true
         if [ -x /usr/bin/ibexwalld ]; then

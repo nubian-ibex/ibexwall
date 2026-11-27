@@ -19,9 +19,24 @@ name, and checks that go on when one plugin is slow.
   three full checks gave the same 63 findings as one plugin at a time, none
   failed. A read after a change still waits its 10 s while a slow check runs.
 - Next: M2, failed checks on screen.
-- Found, not yet in the plan: `ibexwalld` with any argument other than
-  `--cleanup` or `--dev-key=` (`--version` and `--help` included) removes the
-  socket of the running service and starts a second daemon.
+- Found on 2026-11-27, not yet in the plan, waiting for approval:
+  - `ibexwalld` with any argument other than `--cleanup` or `--dev-key=`
+    (`--version` and `--help` included) removes the socket of the running
+    service and starts a second daemon.
+  - Nothing found that starts `ibexwall-agent`: disabled and inactive on the
+    four installed test machines, so its notifications and portal watch do
+    not run. It starts by hand on Debian 13.
+  - Turning a protection on does not check it, so the first-run "what is
+    missing" step leaves out what the new ones need (rkhunter on Debian).
+- M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no
+  firewall manager, NetworkManager without resolved): signed packages install,
+  no AppArmor denial seen, the five first-run steps work, the GNOME password
+  prompt appears once and a cancel changes nothing, closing the window ends
+  the app and it opens again. Not done: upgrade to 0.8, Ask prompt, tray,
+  notifications, Secure DNS. btrfs with AppArmor stays unverified.
+- openSUSE Leap 16.1 (not in this release): a dry run resolves the core, MCP
+  and SELinux RPMs; the desktop one asks for `webkit2gtk4.1`, which has
+  another name there. Nothing installed, nothing run.
 
 The branch protection of `main`, left incomplete after two forced pushes on
 2026-11-27, was restored the same day.

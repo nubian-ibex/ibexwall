@@ -130,7 +130,11 @@ fn validate_one(op: &Op, manifest: &Manifest) -> Result<(), OpError> {
             if !manifest.privileges.units.iter().any(|u| u == unit) {
                 return Err(OpError::UnitNotAllowed { unit: unit.clone() });
             }
-            if !manifest.privileges.unit_actions.contains(action) {
+            let privilege = match action {
+                UnitAction::StartDetached => UnitAction::Start,
+                other => *other,
+            };
+            if !manifest.privileges.unit_actions.contains(&privilege) {
                 return Err(OpError::ActionNotAllowed {
                     action: *action,
                     unit: unit.clone(),
@@ -585,6 +589,25 @@ reversible = "immediate"
             ),
             Err(OpError::SysctlKeyNotAllowed {
                 key: "kernel.dmesg_restrict".into()
+            })
+        );
+    }
+
+    #[test]
+    fn a_detached_start_needs_the_start_privilege() {
+        let detached = [Op::SystemdUnit {
+            unit: "chronyd.service".into(),
+            action: UnitAction::StartDetached,
+            now: None,
+        }];
+        assert!(validate(&detached, &manifest()).is_ok());
+        let mut without = manifest();
+        without.privileges.unit_actions = vec![UnitAction::Restart];
+        assert_eq!(
+            validate(&detached, &without),
+            Err(OpError::ActionNotAllowed {
+                action: UnitAction::StartDetached,
+                unit: "chronyd.service".into()
             })
         );
     }

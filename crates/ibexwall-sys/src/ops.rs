@@ -651,7 +651,9 @@ pub fn apply_snapshot_inverses_for(
                             }
                             _ => {}
                         }
-                        if now.active != *active {
+                        // A job still on its way up is running too.
+                        let running = now.active || sys.systemd.starting(unit);
+                        if running != *active {
                             let action = if *active {
                                 sys.systemd.reset_failed(unit);
                                 UnitAction::Start

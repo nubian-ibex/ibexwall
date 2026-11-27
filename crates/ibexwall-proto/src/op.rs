@@ -29,11 +29,14 @@ pub enum Reversible {
     Irreversible,
 }
 
-/// Allowed systemd unit actions.
+/// Allowed systemd unit actions. `start_detached` starts without waiting for
+/// the unit to finish, for a long job such as a scan; a manifest allows it by
+/// listing `start`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnitAction {
     Start,
+    StartDetached,
     Stop,
     Restart,
     Enable,

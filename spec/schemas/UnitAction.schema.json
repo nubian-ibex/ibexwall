@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Allowed systemd unit actions.",
+  "description": "Allowed systemd unit actions. `start_detached` starts without waiting for\nthe unit to finish, for a long job such as a scan; a manifest allows it by\nlisting `start`.",
   "enum": [
     "start",
+    "start_detached",
     "stop",
     "restart",
     "enable",

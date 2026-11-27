@@ -244,9 +244,10 @@
       "type": "object"
     },
     "UnitAction": {
-      "description": "Allowed systemd unit actions.",
+      "description": "Allowed systemd unit actions. `start_detached` starts without waiting for\nthe unit to finish, for a long job such as a scan; a manifest allows it by\nlisting `start`.",
       "enum": [
         "start",
+        "start_detached",
         "stop",
         "restart",
         "enable",

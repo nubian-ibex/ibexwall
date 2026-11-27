@@ -6,7 +6,7 @@ use crate::state::State;
 use ibexwall_proto::UnitAction;
 use ibexwall_sys::{
     Enabled, FakeClock, FakeFs, FakeNft, FakeSysctl, FakeSystemd, Fs, Nft, SysBundle, Sysctl,
-    UnitSnapshot,
+    Systemd as _, UnitSnapshot,
 };
 use serde_json::json;
 use std::path::Path;
@@ -466,6 +466,28 @@ fn rolling_back_a_restart_does_not_touch_the_units_enablement() {
     assert!(!log.contains("Disable"), "{log}");
     assert!(!log.contains("Enable"), "{log}");
     assert!(rig.systemd.get("ibexwall-test.service").active);
+}
+
+/// A job started without waiting, such as a scan, is stopped by the undo even
+/// though systemd does not call it active while it runs.
+#[test]
+fn rolling_back_stops_a_job_that_is_still_running() {
+    let rig = rig("job", false);
+    let unit = "ibexwall-test.service";
+    let ops = vec![Op::SystemdUnit {
+        unit: unit.into(),
+        action: UnitAction::StartDetached,
+        now: None,
+    }];
+    rig.engine.snapshot(&rig.state, "txj", &ops, &[]).unwrap();
+    rig.engine.execute(None, &ops).unwrap();
+    assert!(rig.systemd.starting(unit) && !rig.systemd.get(unit).active);
+    rig.engine.rollback(&rig.state, "txj").unwrap();
+    assert!(
+        !rig.systemd.starting(unit),
+        "{:?}",
+        rig.systemd.log.snapshot()
+    );
 }
 
 #[test]

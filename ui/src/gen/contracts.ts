@@ -29,9 +29,11 @@ export type ComplianceStatus =
 export type PluginKind = 'check' | 'control' | 'monitor';
 export type PluginOrigin = 'official' | 'community' | 'local';
 /**
- * Allowed systemd unit actions.
+ * Allowed systemd unit actions. `start_detached` starts without waiting for
+ * the unit to finish, for a long job such as a scan; a manifest allows it by
+ * listing `start`.
  */
-export type UnitAction = 'start' | 'stop' | 'restart' | 'enable' | 'disable' | 'mask' | 'unmask';
+export type UnitAction = 'start' | 'start_detached' | 'stop' | 'restart' | 'enable' | 'disable' | 'mask' | 'unmask';
 /**
  * How easily an operation reverses.
  */

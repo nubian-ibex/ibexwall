@@ -43,6 +43,11 @@ impl Default for UnitSnapshot {
 pub trait Systemd: Send + Sync {
     fn snapshot(&self, unit: &str) -> anyhow::Result<UnitSnapshot>;
     fn apply(&self, unit: &str, action: UnitAction, now: bool) -> anyhow::Result<()>;
+    /// True while a unit is on its way up, as a oneshot job is for as long as
+    /// it runs: `snapshot` does not count it as active.
+    fn starting(&self, _unit: &str) -> bool {
+        false
+    }
     /// Clears a unit's failed state and start counter. A rollback is a
     /// deliberate start: restarts made by the changes it undoes must not
     /// count against the start limit meant to catch a crash loop.
@@ -93,6 +98,25 @@ fn classify_enabled(text: &str) -> anyhow::Result<Enabled> {
         "" | "not-found" => Ok(Enabled::NotFound),
         other => anyhow::bail!("unexpected is-enabled output: {other}"),
     }
+}
+
+/// The arguments of the `systemctl` call that carries out one unit action.
+fn action_arguments(unit: &str, action: UnitAction, now: bool) -> Vec<&str> {
+    let mut args = match action {
+        UnitAction::Start => vec!["start"],
+        UnitAction::StartDetached => vec!["start", "--no-block"],
+        UnitAction::Stop => vec!["stop"],
+        UnitAction::Restart => vec!["restart"],
+        UnitAction::Enable => vec!["enable"],
+        UnitAction::Disable => vec!["disable"],
+        UnitAction::Mask => vec!["mask"],
+        UnitAction::Unmask => vec!["unmask"],
+    };
+    if now && matches!(action, UnitAction::Enable | UnitAction::Disable) {
+        args.push("--now");
+    }
+    args.push(unit);
+    args
 }
 
 fn systemctl(args: &[&str]) -> anyhow::Result<String> {
@@ -199,28 +223,23 @@ impl Systemd for RealSystemd {
             self.enabled,
             "systemd control is disabled under IBEXWALL_ROOT"
         );
-        let verb = match action {
-            UnitAction::Start => "start",
-            UnitAction::Stop => "stop",
-            UnitAction::Restart => "restart",
-            UnitAction::Enable => "enable",
-            UnitAction::Disable => "disable",
-            UnitAction::Mask => "mask",
-            UnitAction::Unmask => "unmask",
-        };
         // Unit files and drop-ins written by a transaction (or put back by
         // its rollback) are only seen after a reload; without one a
         // restart would run the old definition.
         if !matches!(action, UnitAction::Stop) {
             systemctl(&["daemon-reload"])?;
         }
-        let mut args: Vec<&str> = vec![verb];
-        if now && matches!(action, UnitAction::Enable | UnitAction::Disable) {
-            args.push("--now");
-        }
-        args.push(unit);
-        systemctl(&args)?;
+        systemctl(&action_arguments(unit, action, now))?;
         Ok(())
+    }
+
+    fn starting(&self, unit: &str) -> bool {
+        // It exits non-zero for every state but "active"; the text says which.
+        self.enabled
+            && Command::new("systemctl")
+                .args(["is-active", unit])
+                .output()
+                .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "activating")
     }
 
     fn reset_failed(&self, unit: &str) {
@@ -235,6 +254,7 @@ impl Systemd for RealSystemd {
 pub struct FakeSystemd {
     units: Mutex<BTreeMap<String, UnitSnapshot>>,
     gone: Mutex<std::collections::BTreeSet<String>>,
+    starting: Mutex<std::collections::BTreeSet<String>>,
     pub log: OpLog,
 }
 
@@ -291,6 +311,10 @@ impl Systemd for FakeSystemd {
         self.log.push(format!("reset-failed {unit}"));
     }
 
+    fn starting(&self, unit: &str) -> bool {
+        self.starting.lock().expect("lock poisoned").contains(unit)
+    }
+
     fn apply(&self, unit: &str, action: UnitAction, now: bool) -> anyhow::Result<()> {
         self.log.push(format!("{action:?} {unit} now={now}"));
         let mut units = self.units.lock().expect("lock poisoned");
@@ -301,7 +325,14 @@ impl Systemd for FakeSystemd {
         let snapshot = units.entry(unit.into()).or_default();
         match action {
             UnitAction::Start => snapshot.active = true,
-            UnitAction::Stop => snapshot.active = false,
+            UnitAction::StartDetached => {
+                let mut starting = self.starting.lock().expect("lock poisoned");
+                starting.insert(unit.into());
+            }
+            UnitAction::Stop => {
+                snapshot.active = false;
+                self.starting.lock().expect("lock poisoned").remove(unit);
+            }
             UnitAction::Restart => snapshot.active = true,
             UnitAction::Enable => {
                 snapshot.enabled = Enabled::Enabled;
@@ -325,6 +356,22 @@ impl Systemd for FakeSystemd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_detached_start_does_not_wait_for_the_job() {
+        assert_eq!(
+            action_arguments("x.service", UnitAction::StartDetached, true),
+            ["start", "--no-block", "x.service"]
+        );
+        assert_eq!(
+            action_arguments("x.service", UnitAction::Start, true),
+            ["start", "x.service"]
+        );
+        assert_eq!(
+            action_arguments("x.timer", UnitAction::Enable, true),
+            ["enable", "--now", "x.timer"]
+        );
+    }
 
     #[test]
     fn is_enabled_text_maps_to_states_including_the_non_zero_exit_ones() {

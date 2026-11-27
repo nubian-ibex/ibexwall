@@ -37,6 +37,9 @@ name, and checks that go on when one plugin is slow.
 - openSUSE Leap 16.1 (not in this release): a dry run resolves the core, MCP
   and SELinux RPMs; the desktop one asks for `webkit2gtk4.1`, which has
   another name there. Nothing installed, nothing run.
+- Calculate Linux 2.18 MATE (Gentoo based), read only: OpenRC 0.64.1 as PID 1,
+  no systemd, no kernel BTF. systemd is a requirement, so IbexWall was not
+  installed there.
 
 The branch protection of `main`, left incomplete after two forced pushes on
 2026-11-27, was restored the same day.

@@ -271,3 +271,25 @@ fn the_scan_does_not_hold_the_apply_and_is_not_started_twice() {
         std::fs::remove_dir_all(r).unwrap();
     }
 }
+
+#[test]
+fn a_scan_that_names_no_profile_keeps_the_one_chosen_before() {
+    let scheduled = (
+        SERVICE_FILE,
+        "ExecStart=-/usr/bin/oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_anssi_bp28_minimal --results /x /y\n",
+    );
+    let (r1, chosen) = tree(&[FEDORA, DS, (OSCAP, ""), scheduled]);
+    let command = |ops: &[Op]| {
+        ops.iter()
+            .find_map(|o| match o {
+                Op::FileWrite { path, content, .. } if path == SERVICE_FILE => {
+                    Some(content.clone())
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(command(&plan(&chosen, &scan("")).unwrap()).contains("profile_anssi_bp28_minimal "));
+    assert!(command(&plan(&chosen, &scan("standard")).unwrap()).contains("profile_standard "));
+    std::fs::remove_dir_all(r1).unwrap();
+}

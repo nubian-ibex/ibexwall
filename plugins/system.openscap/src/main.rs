@@ -110,6 +110,14 @@ fn profile_ok(profile: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// The profile the unit of the last scan or schedule checks.
+fn chosen_profile(sandbox: &Sandbox) -> Option<String> {
+    let unit = sandbox.read(SERVICE_FILE)?;
+    let (_, rest) = unit.split_once(PROFILE_PREFIX)?;
+    let name = rest.split_whitespace().next()?;
+    profile_ok(name).then(|| name.to_string())
+}
+
 pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
     let timer = match config.action.as_str() {
         "scan" => false,
@@ -123,10 +131,12 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     };
     let every = schedule(&config.every)
         .ok_or_else(|| PluginError::invalid("every", "hourly, daily or weekly"))?;
-    let profile = if config.profile.is_empty() {
-        "standard"
-    } else {
-        config.profile.as_str()
+    // A scan rewrites the unit a schedule runs too, so a change that names no
+    // profile keeps the one chosen before.
+    let chosen = chosen_profile(sandbox);
+    let profile = match config.profile.as_str() {
+        "" => chosen.as_deref().unwrap_or("standard"),
+        named => named,
     };
     if !profile_ok(profile) {
         return Err(PluginError::invalid(

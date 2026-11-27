@@ -29,8 +29,14 @@ name, and checks that go on when one plugin is slow.
     XFCE above all, is not verified.
 - M2 done: the app names the plugins a run could not check. Verified by core
   and UI tests; not seen in an installed app yet.
-- Checks: fmt, clippy, 837 Rust tests, schemas without drift, 189 UI tests,
+- Checks: fmt, clippy, 838 Rust tests, schemas without drift, 189 UI tests,
   22 e2e, UI check, lint and locales.
+- `f10` on 2026-11-27: green on Debian, all scenarios, after fixing the two
+  causes of a first red run (`ibexctl check` exiting 0 on a failed plugin,
+  from the unreleased timeout change; the autostart entry left behind by a deb
+  removal). Not verified on Fedora: two runs ended with the guest resetting by
+  itself, no panic on the console, the second one before any IbexWall package
+  was installed. Seven VirtualBox VMs were running on the host.
 - Next: M3, scans from the app. Noticed for it: the Tauri `runChecks` ignores
   the plugin argument, so "check again" on the DNS screen runs every check.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no

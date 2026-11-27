@@ -46,6 +46,7 @@ impl Drop for TempDir {
 
 struct Sandbox {
     root: PathBuf,
+    key: ed25519_dalek::SigningKey,
     _dir: TempDir,
 }
 
@@ -58,17 +59,20 @@ fn plugin_binary() -> Option<PathBuf> {
     binary.is_file().then_some(binary)
 }
 
-/// Signs `data` with a fresh key and writes a minisign-format public
-/// key + signature (mirrors `xtask devkey`).
-fn write_dev_trust(dir: &Path, data: &[u8]) -> PathBuf {
-    use blake2::digest::{Update, VariableOutput};
+fn dev_secret() -> ed25519_dalek::SigningKey {
     let mut secret_bytes = [0u8; 32];
     std::io::Read::read_exact(
         &mut std::fs::File::open("/dev/urandom").unwrap(),
         &mut secret_bytes,
     )
     .unwrap();
-    let secret = ed25519_dalek::SigningKey::from_bytes(&secret_bytes);
+    ed25519_dalek::SigningKey::from_bytes(&secret_bytes)
+}
+
+/// Signs `data` with `secret` and writes a minisign-format public key +
+/// signature (mirrors `xtask devkey`).
+fn write_dev_trust(secret: &ed25519_dalek::SigningKey, dir: &Path, data: &[u8]) -> PathBuf {
+    use blake2::digest::{Update, VariableOutput};
     use sha2::Digest as _;
     let key_id: [u8; 8] = sha2::Sha256::digest(secret.verifying_key().as_bytes())[..8]
         .try_into()
@@ -145,7 +149,8 @@ fn prepare_sandbox() -> Sandbox {
     std::fs::create_dir_all(&plugin_dir).unwrap();
     let manifest = std::fs::read(repo_dir("../../plugins/dev.echo/plugin.toml")).unwrap();
     std::fs::write(plugin_dir.join("plugin.toml"), &manifest).unwrap();
-    let _pub_path = write_dev_trust(&plugin_dir, &manifest);
+    let key = dev_secret();
+    let _pub_path = write_dev_trust(&key, &plugin_dir, &manifest);
     if let Some(binary) = plugin_binary() {
         // Symlink, not copy: /tmp is exec-restricted here, and the
         // spawned process resolves to the real file under target/.
@@ -154,7 +159,11 @@ fn prepare_sandbox() -> Sandbox {
 
     let socket = root.join("run/ibexwall/core.sock");
     let _ = std::fs::remove_file(&socket);
-    Sandbox { root, _dir: dir }
+    Sandbox {
+        root,
+        key,
+        _dir: dir,
+    }
 }
 
 fn set_mode(path: &Path, mode: u32) {
@@ -1061,6 +1070,146 @@ async fn findings_are_read_after_a_recheck_under_way() {
         .await
         .unwrap();
     assert_eq!(findings["findings"].as_array().map(Vec::len), Some(1));
+}
+
+/// A plugin served by the test itself: the core connects to a socket that
+/// already answers and starts no process.
+struct FakePlugin {
+    /// What the machine looks like; each check reports what it read.
+    machine: Arc<std::sync::Mutex<&'static str>>,
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+    /// How many of the first calls wait for a permit before answering.
+    held_calls: usize,
+    release: Arc<tokio::sync::Semaphore>,
+}
+
+impl ibexwall_varlink::Handler for FakePlugin {
+    fn handle(
+        &self,
+        _call: ibexwall_varlink::Call,
+        out: tokio::sync::mpsc::Sender<ibexwall_varlink::Reply>,
+    ) -> ibexwall_varlink::futures_handle::BoxHandle {
+        let seen = *self.machine.lock().unwrap();
+        let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let held = call < self.held_calls;
+        let release = Arc::clone(&self.release);
+        ibexwall_varlink::futures_handle::BoxHandle::new(async move {
+            if held {
+                release.acquire().await.unwrap().forget();
+            }
+            let report = json!({ "results": [], "findings": [{
+                "id": "fake.state", "plugin": "", "severity": "low",
+                "title_key": "t", "summary_key": "s", "args": { "state": seen },
+                "references": [], "remediation": null, "status": "open",
+                "detected_at": "1970-01-01T00:00:00Z",
+            }] });
+            let _ = out.send(ibexwall_varlink::Reply::result(report)).await;
+        })
+    }
+}
+
+struct Fake {
+    machine: Arc<std::sync::Mutex<&'static str>>,
+    calls: Arc<std::sync::atomic::AtomicUsize>,
+    release: Arc<tokio::sync::Semaphore>,
+}
+
+/// Installs and serves a fake plugin; call it before the daemon starts.
+fn install_fake(sandbox: &Sandbox, id: &str, held_calls: usize) -> Fake {
+    let dir = sandbox.root.join("usr/lib/ibexwall/plugins").join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = std::fs::read_to_string(repo_dir("../../plugins/dev.echo/plugin.toml"))
+        .unwrap()
+        .replace("dev.echo", id)
+        .replace("dev_echo", &id.replace('.', "_"))
+        .replace("plugin-echo", &id.replace("dev.", "plugin-"));
+    std::fs::write(dir.join("plugin.toml"), &manifest).unwrap();
+    write_dev_trust(&sandbox.key, &dir, manifest.as_bytes());
+
+    let sockets = sandbox.root.join("run/ibexwall/plugins");
+    std::fs::create_dir_all(&sockets).unwrap();
+    let listener = tokio::net::UnixListener::bind(sockets.join(format!("{id}.sock"))).unwrap();
+    let fake = Fake {
+        machine: Arc::new(std::sync::Mutex::new("before")),
+        calls: Arc::default(),
+        release: Arc::new(tokio::sync::Semaphore::new(0)),
+    };
+    let handler = FakePlugin {
+        machine: Arc::clone(&fake.machine),
+        calls: Arc::clone(&fake.calls),
+        held_calls,
+        release: Arc::clone(&fake.release),
+    };
+    tokio::spawn(ibexwall_varlink::serve(
+        listener,
+        test_service_info(),
+        Arc::new(handler),
+    ));
+    fake
+}
+
+/// What the stored finding of a fake plugin says about the machine.
+fn stored_state(core: &Core, id: &str) -> Option<String> {
+    let findings = core.state.list_findings(Some(id)).unwrap();
+    let finding = serde_json::to_value(findings.first()?).unwrap();
+    finding["args"]["state"].as_str().map(str::to_string)
+}
+
+async fn eventually(what: &str, condition: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !condition() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// Neither the first checks after a change nor those after the next one wait
+/// for a plugin that takes long. `dev.aaa` is checked first by id.
+#[tokio::test]
+async fn a_slow_check_delays_only_itself() {
+    let sandbox = prepare_sandbox();
+    let _slow = install_fake(&sandbox, "dev.aaa", usize::MAX);
+    let fast = install_fake(&sandbox, "dev.fast", 0);
+    let (core, _client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+
+    core.refresh_plugin_findings(None);
+    eventually("the fast plugin's first check", || {
+        stored_state(&core, "dev.fast").as_deref() == Some("before")
+    })
+    .await;
+
+    // A second change, such as an undo, while the slow check still runs.
+    *fast.machine.lock().unwrap() = "after";
+    core.refresh_plugin_findings(None);
+    eventually("the fast plugin's second check", || {
+        stored_state(&core, "dev.fast").as_deref() == Some("after")
+    })
+    .await;
+}
+
+/// Checks of one plugin take turns: a slow older answer must not replace a
+/// newer one.
+#[tokio::test]
+async fn an_older_check_never_replaces_a_newer_one() {
+    let sandbox = prepare_sandbox();
+    let fake = install_fake(&sandbox, "dev.fast", 1);
+    let (core, _client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+
+    core.refresh_plugin_findings(Some("dev.fast"));
+    eventually("the first check to start", || {
+        fake.calls.load(std::sync::atomic::Ordering::SeqCst) == 1
+    })
+    .await;
+    *fake.machine.lock().unwrap() = "after";
+    core.refresh_plugin_findings(Some("dev.fast"));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    fake.release.add_permits(1);
+
+    core.findings_settled().await;
+    assert_eq!(stored_state(&core, "dev.fast").as_deref(), Some("after"));
 }
 
 #[tokio::test]

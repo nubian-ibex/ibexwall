@@ -8,6 +8,7 @@
 pub mod api;
 pub mod ask;
 pub mod audit;
+mod checks;
 pub mod compliance;
 pub mod config;
 pub mod engine;
@@ -54,8 +55,7 @@ pub struct Core {
     pub tx_sem: Arc<tokio::sync::Semaphore>,
     /// How many background re-checks have not finished yet.
     refreshes: tokio::sync::watch::Sender<usize>,
-    /// Re-checks take turns, so an older result never overwrites a newer.
-    refresh_turn: tokio::sync::Mutex<()>,
+    check_turns: checks::Turns,
 }
 
 /// How long a read waits for a re-check: a plugin that hangs must not hang
@@ -228,6 +228,8 @@ impl Core {
 
         let config = config::Layers::load_lenient(&root);
         let plugins = Arc::new(plugins::Supervisor::discover(&root, dev_key).await?);
+        let check_turns =
+            checks::Turns::new(plugins.plugins().map(|entry| entry.manifest.id.as_str()));
         let mut core = Self {
             config: std::sync::RwLock::new(config),
             state,
@@ -241,7 +243,7 @@ impl Core {
             root,
             tx_sem: Arc::new(tokio::sync::Semaphore::new(1)),
             refreshes: tokio::sync::watch::Sender::new(0),
-            refresh_turn: tokio::sync::Mutex::new(()),
+            check_turns,
         };
         core.recover_pending_transactions()?;
         if restored_ok {
@@ -418,26 +420,17 @@ impl Core {
         };
         self.refreshes.send_modify(|running| *running += 1);
         tokio::spawn(async move {
-            let turn = core.refresh_turn.lock().await;
-            for plugin in plugins {
-                if !core.state.plugin_enabled(&plugin).unwrap_or(false) {
-                    continue;
-                }
-                match core.plugins.check(&plugin, serde_json::Value::Null).await {
-                    Ok(report) => {
-                        let checked_at = ibexwall_sys::RealClock.rfc3339_now();
-                        if let Err(error) =
-                            core.state.replace_check_run(&plugin, &report, &checked_at)
-                        {
-                            tracing::warn!(%error, plugin, "refreshing findings failed");
-                        }
-                    }
-                    Err(error) => {
+            for (plugin, answer) in core.check_each(plugins).await {
+                match answer {
+                    checks::Checked::Stored(_) | checks::Checked::Skipped => {}
+                    checks::Checked::Failed(error) => {
                         tracing::warn!(plugin, error = %format!("{error:#}"), "re-checking failed");
+                    }
+                    checks::Checked::State(error) => {
+                        tracing::warn!(%error, plugin, "refreshing findings failed");
                     }
                 }
             }
-            drop(turn);
             core.refreshes.send_modify(|running| *running -= 1);
         });
     }

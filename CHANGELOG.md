@@ -22,6 +22,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   package-verification takes about a minute).
 - Desktop app: the overview card named the exposed-services check by its
   internal key, which no language had translated.
+- The screens follow a change or an undo while a slow check runs: plugins are
+  checked side by side, so a slow one delays only itself. The fix announced in
+  0.7.0 still waited behind slow checks.
 
 ## 0.7.0 (2026-11-27)
 

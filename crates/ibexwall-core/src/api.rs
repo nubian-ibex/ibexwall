@@ -18,6 +18,7 @@ use ibexwall_sys::{Clock, Decision, Identity, Polkit, RealPolkit};
 use ibexwall_varlink::VarlinkError;
 use ibexwall_varlink::{Call, Cancel, Handler, Peer, Reply, futures_handle};
 
+use crate::checks::Checked;
 use crate::state::TxStatus;
 use crate::{Core, TxRow};
 
@@ -1175,25 +1176,18 @@ async fn run_checks(
     };
     let mut findings = Vec::new();
     let mut failed: Vec<String> = Vec::new();
-    for id in targets {
-        if !core.state.plugin_enabled(&id).map_err(internal)? {
-            continue;
-        }
-        // One plugin that hangs must not keep every other screen stale:
-        // the rest are still checked, and the person is told which one.
-        let report = match core.plugins.check(&id, serde_json::Value::Null).await {
-            Ok(report) => report,
-            Err(e) => {
+    // One plugin that fails must not keep every other screen stale: the rest
+    // are still checked, and the person is told which one.
+    for (id, answer) in core.check_each(targets).await {
+        match answer {
+            Checked::Stored(report) => findings.extend(report.findings),
+            Checked::Skipped => {}
+            Checked::Failed(e) => {
                 tracing::warn!(plugin = %id, error = %format!("{e:#}"), "checking failed");
-                failed.push(id.clone());
-                continue;
+                failed.push(id);
             }
-        };
-        let checked_at = ibexwall_sys::RealClock.rfc3339_now();
-        core.state
-            .replace_check_run(&id, &report, &checked_at)
-            .map_err(internal)?;
-        findings.extend(report.findings);
+            Checked::State(e) => return Err(internal(e)),
+        }
     }
     core.audit(actor, "core", None, "", "run-checks");
     Ok(Reply::result(

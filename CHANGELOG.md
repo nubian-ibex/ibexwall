@@ -34,6 +34,8 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   nothing started it before, so its notifications and the captive portal
   watch never ran. It also starts where user namespaces are turned off.
   A persistence baseline accepted earlier reports the new autostart entry once.
+- Desktop app: names the protections a check could not reach, instead of
+  showing their old results without a word.
 
 ## 0.7.0 (2026-11-27)
 

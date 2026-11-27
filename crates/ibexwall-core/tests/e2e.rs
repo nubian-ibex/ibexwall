@@ -1080,6 +1080,8 @@ struct FakePlugin {
     calls: Arc<std::sync::atomic::AtomicUsize>,
     /// How many of the first calls wait for a permit before answering.
     held_calls: usize,
+    /// Answers every check with an error.
+    broken: Arc<std::sync::atomic::AtomicBool>,
     release: Arc<tokio::sync::Semaphore>,
 }
 
@@ -1093,9 +1095,20 @@ impl ibexwall_varlink::Handler for FakePlugin {
         let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let held = call < self.held_calls;
         let release = Arc::clone(&self.release);
+        let broken = self.broken.load(std::sync::atomic::Ordering::SeqCst);
         ibexwall_varlink::futures_handle::BoxHandle::new(async move {
             if held {
                 release.acquire().await.unwrap().forget();
+            }
+            if broken {
+                let _ = out
+                    .send(ibexwall_varlink::Reply {
+                        parameters: json!({}),
+                        continues: false,
+                        error: Some("com.ibexwall.Plugin.Failed".into()),
+                    })
+                    .await;
+                return;
             }
             let report = json!({ "results": [], "findings": [{
                 "id": "fake.state", "plugin": "", "severity": "low",
@@ -1112,6 +1125,7 @@ struct Fake {
     machine: Arc<std::sync::Mutex<&'static str>>,
     calls: Arc<std::sync::atomic::AtomicUsize>,
     release: Arc<tokio::sync::Semaphore>,
+    broken: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Installs and serves a fake plugin; call it before the daemon starts.
@@ -1133,12 +1147,14 @@ fn install_fake(sandbox: &Sandbox, id: &str, held_calls: usize) -> Fake {
         machine: Arc::new(std::sync::Mutex::new("before")),
         calls: Arc::default(),
         release: Arc::new(tokio::sync::Semaphore::new(0)),
+        broken: Arc::default(),
     };
     let handler = FakePlugin {
         machine: Arc::clone(&fake.machine),
         calls: Arc::clone(&fake.calls),
         held_calls,
         release: Arc::clone(&fake.release),
+        broken: Arc::clone(&fake.broken),
     };
     tokio::spawn(ibexwall_varlink::serve(
         listener,
@@ -1282,6 +1298,32 @@ async fn simultaneous_calls_start_one_plugin_process() {
         })
         .count();
     assert_eq!(running, 1);
+}
+
+/// A check that fails is named in the answer; the others are stored.
+#[tokio::test]
+async fn a_failing_check_is_named_and_the_rest_are_stored() {
+    let sandbox = prepare_sandbox();
+    let bad = install_fake(&sandbox, "dev.aaa", 0);
+    let _good = install_fake(&sandbox, "dev.fast", 0);
+    bad.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    // dev.echo is installed too, and has no binary in some test runs.
+    client
+        .call(
+            "com.ibexwall.Core.SetPluginEnabled",
+            json!({ "id": "dev.echo", "enabled": false }),
+        )
+        .await
+        .unwrap();
+
+    let run = client
+        .call("com.ibexwall.Core.RunChecks", json!({}))
+        .await
+        .unwrap();
+
+    assert_eq!(run["failed"], json!(["dev.aaa"]));
+    assert_eq!(stored_state(&core, "dev.fast").as_deref(), Some("before"));
 }
 
 #[tokio::test]

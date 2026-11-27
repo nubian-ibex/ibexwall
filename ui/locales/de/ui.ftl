@@ -260,6 +260,7 @@ change-failed-title = IbexWall konnte nicht fortfahren
 change-failed-other = Die Anfrage ist fehlgeschlagen. Es wurde nichts geändert.
 change-waiting = Warte auf Autorisierung. Wenn das System nach Ihrem Passwort fragt, geben Sie es im Dialog ein.
 notice-dismiss = Schließen
+checks-failed = Nicht geprüft werden konnte: { $names }. Die dafür angezeigten Ergebnisse sind möglicherweise veraltet.
 auth-refused = Die Änderung wurde nicht autorisiert. Sie braucht einen Administrator dieses Computers.
 auth-required = Diese Änderung braucht das Passwort eines Administrators.
 auth-no-agent = Diese Änderung braucht ein Passwort, aber es konnte kein Passwortdialog angezeigt werden. Öffnen Sie IbexWall aus Ihrer Desktop-Sitzung oder verwenden Sie sudo ibexctl in einem Terminal.

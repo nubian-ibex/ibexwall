@@ -131,11 +131,23 @@ class AppState {
     }
   }
 
+  /** Plugins the last run could not check: what is shown for them is old. */
+  failedChecks = $state<string[]>([]);
+
+  async runChecks(plugin?: string) {
+    const { failed } = await this.transport.runChecks(plugin);
+    this.failedChecks = failed;
+  }
+
+  dismissFailedChecks() {
+    this.failedChecks = [];
+  }
+
   /** "Check now": run the checks, then reload what depends on them. */
   async checkNow() {
     this.checking = true;
     try {
-      await this.transport.runChecks();
+      await this.runChecks();
     } catch (error) {
       this.posture = { status: 'error', error: asTransportError(error) };
       return;

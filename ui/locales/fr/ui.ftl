@@ -260,6 +260,7 @@ change-failed-title = IbexWall n'a pas pu continuer
 change-failed-other = La demande a échoué. Rien n'a été modifié.
 change-waiting = En attente d'autorisation. Si le système demande votre mot de passe, saisissez-le dans la fenêtre.
 notice-dismiss = Fermer
+checks-failed = Vérification impossible : { $names }. Les résultats affichés pour ces éléments ne sont peut-être plus à jour.
 auth-refused = La modification n'a pas été autorisée. Elle demande un administrateur de cet ordinateur.
 auth-required = Cette modification demande le mot de passe d'un administrateur.
 auth-no-agent = Cette modification demande un mot de passe, mais aucune fenêtre de mot de passe n'a pu s'afficher. Ouvrez IbexWall depuis votre session de bureau, ou utilisez sudo ibexctl dans un terminal.

@@ -51,7 +51,7 @@
   async function checkAgain() {
     busy = true;
     try {
-      await app.change(() => app.transport.runChecks('net.dns'));
+      await app.change(() => app.runChecks('net.dns'));
       notes = await app.transport.listFindings('net.dns');
       checked += 1;
       await app.refresh();

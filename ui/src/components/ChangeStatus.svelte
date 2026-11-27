@@ -1,6 +1,16 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { i18n, t } from '../lib/i18n.svelte';
+
+  const unchecked = $derived(
+    app.failedChecks
+      .map((id) => {
+        const plugin =
+          app.plugins.status === 'ready' ? app.plugins.data.find((p) => p.id === id) : undefined;
+        return plugin?.names?.[i18n.locale] ?? plugin?.name ?? id;
+      })
+      .join(', '),
+  );
 </script>
 
 {#if app.changing > 0}
@@ -9,6 +19,15 @@
   <div class="banner failed" role="alert">
     <span>{t(app.notice)}</span>
     <button type="button" class="dismiss" onclick={() => app.dismissNotice()}>
+      {t('notice-dismiss')}
+    </button>
+  </div>
+{/if}
+
+{#if unchecked}
+  <div class="banner unchecked" role="status">
+    <span>{t('checks-failed', { names: unchecked })}</span>
+    <button type="button" class="dismiss" onclick={() => app.dismissFailedChecks()}>
       {t('notice-dismiss')}
     </button>
   </div>
@@ -34,6 +53,11 @@
   .failed {
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  .unchecked {
+    background: var(--warning-soft);
+    color: var(--warning-text);
   }
 
   .dismiss {

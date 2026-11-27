@@ -404,6 +404,7 @@ case "$(findings)" in *av.infected*) echo "A DETECTION BEFORE ANY SCAN"; exit 1;
 # Scan: the unit runs both scanners and the check reads what they said.
 apply_plan endpoint.av --set action=scan --set paths=/tmp/f9-scan
 SCAN1=$TX
+scan_done ibexwall-av-scan.service
 OUTF=$(findings)
 echo "$OUTF" | tr ' ' '\n' | grep '^av.infected=/tmp/f9-scan/eicar.com@' | grep -qv '@EICAR_Test_File$' || { echo "CLAMAV DID NOT FLAG EICAR: $OUTF"; sudo journalctl -u ibexwall-av-scan.service --no-pager | tail -8; sudo cat /var/lib/clamav/ibexwall-av-scan.log /var/lib/ibexwall/av/yara.log; exit 1; }
 echo "$OUTF" | grep -q 'av.infected=/tmp/f9-scan/eicar.com@EICAR_Test_File' || { echo "YARA DID NOT FLAG EICAR: $OUTF"; exit 1; }
@@ -414,8 +415,16 @@ echo "METRIC: EICAR flagged by ClamAV and by YARA, the clean file left alone"
 rm -f /tmp/f9-scan/eicar.com
 apply_plan endpoint.av --set action=scan --set paths=/tmp/f9-scan
 SCAN2=$TX
+scan_done ibexwall-av-scan.service
 case "$(findings)" in *av.infected*) echo "A STALE DETECTION AFTER THE FILE WAS REMOVED"; exit 1;; esac
 echo "METRIC: a second scan after removal is clean"
+
+# The note names what a scan covers, kept from the last one.
+sudo ibexctl check endpoint.av --json 2>/dev/null | python3 -c '
+import json,sys
+d=json.JSONDecoder().raw_decode(sys.stdin.read())[0]
+n=[f for f in d["findings"] if f["id"]=="detect.av"][0]
+assert (n["args"]["paths"], n["args"]["scan"]) == ("/tmp/f9-scan", "available"), n["args"]'
 
 # Scheduled: a timer that is on, then undone.
 apply_plan endpoint.av --set action=schedule --set every=weekly --set paths=/tmp/f9-scan

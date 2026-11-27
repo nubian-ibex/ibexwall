@@ -216,17 +216,58 @@ fn the_note_gives_the_distributions_install_command_or_names_the_missing_content
         .find(|f| f.id == "detect.openscap")
         .unwrap();
     assert_eq!(n.args["install"], "sudo pacman -S openscap");
+    let note = |sandbox: &Sandbox| evaluate(sandbox, "x").findings.pop().unwrap();
     let (r3, bare) = tree(&[FEDORA, (OSCAP, "")]);
+    let n = note(&bare);
     assert_eq!(
-        evaluate(&bare, "x")
-            .findings
-            .into_iter()
-            .find(|f| f.id == "detect.openscap")
-            .unwrap()
-            .summary_key,
-        "detect-openscap-no-content"
+        (n.summary_key.as_str(), n.args["install"].as_str()),
+        (
+            "detect-openscap-no-content-install",
+            "sudo dnf install scap-security-guide"
+        )
     );
+    // Debian 13 ships no content for itself: there is no command to offer.
+    let (r4, debian) = tree(&[
+        ("/etc/os-release", "ID=debian\nVERSION_ID=\"13\"\n"),
+        (OSCAP, ""),
+    ]);
+    let n = note(&debian);
+    assert_eq!(n.summary_key, "detect-openscap-no-content");
+    assert!(!n.args.contains_key("install") && !n.args.contains_key("scan"));
+    std::fs::remove_dir_all(r4).unwrap();
     for r in [r1, r2, r3] {
+        std::fs::remove_dir_all(r).unwrap();
+    }
+}
+
+#[test]
+fn the_scan_does_not_hold_the_apply_and_is_not_started_twice() {
+    let (r1, ready) = tree(&[FEDORA, DS, (OSCAP, "")]);
+    let ops = plan(&ready, &scan("")).unwrap();
+    assert!(matches!(
+        ops.last(),
+        Some(Op::SystemdUnit {
+            action: UnitAction::StartDetached,
+            ..
+        })
+    ));
+    assert_eq!(
+        evaluate(&ready, "x").findings.pop().unwrap().args["scan"],
+        "available"
+    );
+    let running = (
+        "/run/systemd/units/invocation:ibexwall-openscap-scan.service",
+        "",
+    );
+    let (r2, busy) = tree(&[FEDORA, DS, (OSCAP, ""), running]);
+    let note = evaluate(&busy, "x").findings.pop().unwrap();
+    assert_eq!(
+        (note.summary_key.as_str(), note.args["scan"].as_str()),
+        ("detect-openscap-running", "running")
+    );
+    let err = plan(&busy, &scan("")).unwrap_err().to_string();
+    assert!(err.contains("already running"), "{err}");
+    for r in [r1, r2] {
         std::fs::remove_dir_all(r).unwrap();
     }
 }

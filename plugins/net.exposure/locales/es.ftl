@@ -4,4 +4,5 @@ exposure-may-affect-logs = El análisis abre una conexión con cada puerto de la
 detect-exposure-title = Puertos abiertos, vistos desde este equipo
 detect-exposure-none = nmap no está instalado. IbexWall no instala nada; para obtenerlo, ejecuta: { $install }
 detect-exposure-ready = nmap está instalado. Un análisis solo abarca las direcciones de este propio equipo, nunca otra máquina.
+detect-exposure-running = Hay un análisis en curso. Puede tardar varios minutos; vuelve a comprobar para ver el resultado. Deshacerlo en el Historial lo detiene.
 detect-exposure-scanned = Se ha hecho un análisis; los puertos que responden aparecen arriba. Visto desde la propia máquina, esto no muestra lo que un cortafuegos bloquea desde fuera.

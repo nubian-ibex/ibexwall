@@ -17,7 +17,7 @@ use ibexwall_proto::{
     CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Op, Severity, UnitAction,
 };
 use ibexwall_sdk::detect::{detected, install_command};
-use ibexwall_sdk::scanner::{Service, clean_line, schedule, service_unit, timer_unit};
+use ibexwall_sdk::scanner::{Service, clean_line, running, schedule, service_unit, timer_unit};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::Deserialize;
 use serde_json::Value;
@@ -90,6 +90,9 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     };
     let every = schedule(&config.every)
         .ok_or_else(|| PluginError::invalid("every", "hourly, daily or weekly"))?;
+    if !timer && running(sandbox, SERVICE_UNIT) {
+        return Err(PluginError::invalid("action", "a scan is already running"));
+    }
     let rkhunter = installed(sandbox, RKHUNTER);
     let chkrootkit = installed(sandbox, CHKROOTKIT);
     if rkhunter.is_none() && chkrootkit.is_none() {
@@ -156,7 +159,8 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     }
     ops.push(Op::SystemdUnit {
         unit: SERVICE_UNIT.into(),
-        action: UnitAction::Start,
+        // A scan takes minutes: the apply must not wait for it.
+        action: UnitAction::StartDetached,
         now: None,
     });
     Ok(ops)
@@ -234,8 +238,12 @@ pub fn evaluate(sandbox: &Sandbox, at: &str) -> CheckReport {
         });
     }
     findings.push(note(sandbox, output.is_some(), at));
+    // While a scan runs the output is only partly written: nothing in it yet
+    // is not a clean result.
+    let busy = running(sandbox, SERVICE_UNIT);
     let outcome = match (&output, detections.is_empty()) {
         (None, _) => CheckOutcome::NotAssessed,
+        (Some(_), true) if busy => CheckOutcome::NotAssessed,
         (Some(_), true) => CheckOutcome::Pass,
         (Some(_), false) => CheckOutcome::Fail,
     };
@@ -281,6 +289,19 @@ fn note(sandbox: &Sandbox, scanned: bool, at: &str) -> Finding {
             if scanned { "scanned" } else { "ready" }
         }
     };
+    let case = match case {
+        "none" => case,
+        _ if running(sandbox, SERVICE_UNIT) => "running",
+        _ => case,
+    };
+    if case != "none" {
+        let scan = if case == "running" {
+            "running"
+        } else {
+            "available"
+        };
+        args.insert("scan".into(), scan.into());
+    }
     detected(ID, "rootkit", case, args, None, at)
 }
 

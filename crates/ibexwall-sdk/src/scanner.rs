@@ -27,6 +27,12 @@ pub fn schedule(every: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether a scan's unit is running: systemd keeps this entry from the moment
+/// it starts a unit until the unit is inactive again.
+pub fn running(sandbox: &crate::Sandbox, unit: &str) -> bool {
+    sandbox.has_entry(&format!("/run/systemd/units/invocation:{unit}"))
+}
+
 pub struct Service<'a> {
     /// Who wrote the unit, for the header (`endpoint.rootkit`).
     pub plugin: &'a str,

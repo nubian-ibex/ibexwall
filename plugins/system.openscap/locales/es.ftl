@@ -4,5 +4,7 @@ openscap-may-affect-load = La comprobación lee muchos archivos y ajustes y pued
 detect-openscap-title = Comprobación del perfil de seguridad (OpenSCAP)
 detect-openscap-none = OpenSCAP no está instalado. IbexWall no instala nada; para obtenerlo, ejecuta: { $install }
 detect-openscap-no-content = OpenSCAP está instalado pero el contenido de la SCAP Security Guide para esta distribución no (por ejemplo, el paquete scap-security-guide en Fedora), así que no hay ningún perfil con el que comprobar.
+detect-openscap-no-content-install = OpenSCAP está instalado, pero el contenido de SCAP Security Guide no, así que no hay ningún perfil contra el que comprobar. IbexWall no instala nada; para obtenerlo, ejecuta: { $install }
 detect-openscap-ready = OpenSCAP y su contenido están instalados. Puedes comprobar con un perfil ahora o de forma programada.
+detect-openscap-running = Hay un análisis en curso. Puede tardar varios minutos; vuelve a comprobar para ver el resultado. Deshacerlo en el Historial lo detiene.
 detect-openscap-scanned = La última comprobación del perfil { $profile } superó { $passed } reglas y falló { $failed }. Las reglas fallidas aparecen arriba, las peores primero.

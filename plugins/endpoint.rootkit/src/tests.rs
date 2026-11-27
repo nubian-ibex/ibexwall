@@ -62,7 +62,7 @@ fn a_scan_runs_what_is_installed_as_a_read_only_oneshot_and_a_schedule_adds_a_ti
     assert!(matches!(
         ops.last(),
         Some(Op::SystemdUnit {
-            action: UnitAction::Start,
+            action: UnitAction::StartDetached,
             ..
         })
     ));
@@ -191,4 +191,36 @@ fn the_note_names_what_is_there_and_the_install_command_when_nothing_is() {
     for r in [r1, r2, r3] {
         std::fs::remove_dir_all(r).unwrap();
     }
+}
+
+#[test]
+fn a_running_scan_is_said_so_judged_by_nobody_and_not_started_twice() {
+    let running = (
+        "/run/systemd/units/invocation:ibexwall-rootkit-scan.service",
+        "",
+    );
+    let (root, sandbox) = tree(&[RK, (OUT, ""), running]);
+    let report = evaluate(&sandbox, "x");
+    // The output is only partly written: an empty one is not a clean scan.
+    assert_eq!(report.results[0].outcome, CheckOutcome::NotAssessed);
+    let note = report.findings.last().unwrap();
+    assert_eq!(note.summary_key, "detect-rootkit-running");
+    assert_eq!(note.args["scan"], "running");
+    let err = plan(&sandbox, &config("scan", "")).unwrap_err().to_string();
+    assert!(err.contains("already running"), "{err}");
+    assert!(plan(&sandbox, &config("schedule", "daily")).is_ok());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_note_offers_a_scan_only_when_a_tool_is_there() {
+    let note = |files: &[(&str, &str)]| {
+        let (root, sandbox) = tree(files);
+        let note = evaluate(&sandbox, "x").findings.pop().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        note
+    };
+    assert_eq!(note(&[RK]).args["scan"], "available");
+    assert_eq!(note(&[CK, (OUT, "")]).args["scan"], "available");
+    assert!(!note(&[]).args.contains_key("scan"));
 }

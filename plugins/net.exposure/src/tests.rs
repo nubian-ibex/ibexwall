@@ -199,3 +199,39 @@ fn findings_are_information_and_the_note_says_what_to_do() {
 }
 
 const XML_PATH: &str = "/var/lib/ibexwall/exposure/nmap.xml";
+
+#[test]
+fn the_scan_does_not_hold_the_apply_and_is_not_started_twice() {
+    let addresses = (
+        "/proc/net/fib_trie",
+        "  |-- 192.168.1.5\n     /32 host LOCAL\n",
+    );
+    let (r1, ready) = tree(&[(NMAP, ""), addresses]);
+    let ops = plan(&ready, &scan()).unwrap();
+    assert!(matches!(
+        ops.last(),
+        Some(Op::SystemdUnit {
+            action: UnitAction::StartDetached,
+            ..
+        })
+    ));
+    assert_eq!(
+        evaluate(&ready, "x").pop().unwrap().args["scan"],
+        "available"
+    );
+    let running = (
+        "/run/systemd/units/invocation:ibexwall-exposure-scan.service",
+        "",
+    );
+    let (r2, busy) = tree(&[(NMAP, ""), addresses, running]);
+    let note = evaluate(&busy, "x").pop().unwrap();
+    assert_eq!(
+        (note.summary_key.as_str(), note.args["scan"].as_str()),
+        ("detect-exposure-running", "running")
+    );
+    let err = plan(&busy, &scan()).unwrap_err().to_string();
+    assert!(err.contains("already running"), "{err}");
+    for r in [r1, r2] {
+        std::fs::remove_dir_all(r).unwrap();
+    }
+}

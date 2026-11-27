@@ -17,7 +17,7 @@ use ibexwall_proto::{
     CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Op, Severity, UnitAction,
 };
 use ibexwall_sdk::detect::{detected, install_command};
-use ibexwall_sdk::scanner::{Service, clean_line, schedule, service_unit, timer_unit};
+use ibexwall_sdk::scanner::{Service, clean_line, running, schedule, service_unit, timer_unit};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::Deserialize;
 use serde_json::Value;
@@ -134,6 +134,9 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
             "lowercase letters, digits and `_`",
         ));
     }
+    if !timer && running(sandbox, SERVICE_UNIT) {
+        return Err(PluginError::invalid("action", "a scan is already running"));
+    }
     if !sandbox.exists(OSCAP) {
         return Err(PluginError::invalid(
             "action",
@@ -193,7 +196,8 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     }
     ops.push(Op::SystemdUnit {
         unit: SERVICE_UNIT.into(),
-        action: UnitAction::Start,
+        // A scan takes minutes: the apply must not wait for it.
+        action: UnitAction::StartDetached,
         now: None,
     });
     Ok(ops)
@@ -334,7 +338,20 @@ fn note(sandbox: &Sandbox, outcome: Option<&Outcome>, at: &str) -> Finding {
         );
         "none"
     } else if content_file(sandbox).is_none() {
-        "no-content"
+        // Fedora ships its content in a package; where that is not certain,
+        // no command is offered.
+        match (
+            os_field(sandbox, "ID").as_str(),
+            install_command(sandbox, "scap-security-guide"),
+        ) {
+            ("fedora", Some(command)) => {
+                args.insert("install".into(), command);
+                "no-content-install"
+            }
+            _ => "no-content",
+        }
+    } else if running(sandbox, SERVICE_UNIT) {
+        "running"
     } else if let Some(o) = outcome {
         args.insert("passed".into(), o.passed.to_string());
         args.insert("failed".into(), o.failed.to_string());
@@ -343,6 +360,14 @@ fn note(sandbox: &Sandbox, outcome: Option<&Outcome>, at: &str) -> Finding {
     } else {
         "ready"
     };
+    if matches!(case, "ready" | "scanned" | "running") {
+        let scan = if case == "running" {
+            "running"
+        } else {
+            "available"
+        };
+        args.insert("scan".into(), scan.into());
+    }
     detected(ID, "openscap", case, args, None, at)
 }
 

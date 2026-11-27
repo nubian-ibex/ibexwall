@@ -4,4 +4,5 @@ rootkit-may-affect-load = Der Scan liest den Großteil des Systems und kann den 
 detect-rootkit-title = Rootkit-Scanner auf diesem Computer
 detect-rootkit-none = Weder rkhunter noch chkrootkit ist installiert. IbexWall installiert nichts; um rkhunter zu erhalten, führen Sie aus: { $install }
 detect-rootkit-ready = { $tools } ist installiert und wurde noch nicht über IbexWall ausgeführt. Sie können jetzt oder nach Zeitplan scannen.
+detect-rootkit-running = Eine Prüfung läuft. Sie kann einige Minuten dauern; prüfen Sie erneut, um das Ergebnis zu sehen. Wenn Sie sie im Verlauf rückgängig machen, wird sie abgebrochen.
 detect-rootkit-scanned = Ein Scan wurde ausgeführt. Was er markiert hat, steht oben; wenn nichts markiert wurde, haben die Scanner nichts zu melden gefunden.

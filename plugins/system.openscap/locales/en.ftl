@@ -4,5 +4,7 @@ openscap-may-affect-load = The check reads many files and settings and can slow 
 detect-openscap-title = Security profile check (OpenSCAP)
 detect-openscap-none = OpenSCAP is not installed. IbexWall installs nothing; to get it, run: { $install }
 detect-openscap-no-content = OpenSCAP is installed but the SCAP Security Guide content for this distribution is not (for example the scap-security-guide package on Fedora), so there is no profile to check against.
+detect-openscap-no-content-install = OpenSCAP is installed but the SCAP Security Guide content is not, so there is no profile to check against. IbexWall installs nothing; to get it, run: { $install }
 detect-openscap-ready = OpenSCAP and its content are installed. You can check against a profile now or on a schedule.
+detect-openscap-running = A scan is running. It can take several minutes; check again to see its result. Undoing it in History stops it.
 detect-openscap-scanned = The last check of the profile { $profile } passed { $passed } rules and failed { $failed }. The failed rules are listed above, worst first.

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use ibexwall_proto::{CheckReport, Finding, FindingStatus, Op, Severity, UnitAction};
 use ibexwall_sdk::detect::{detected, install_command};
-use ibexwall_sdk::scanner::{Service, clean_line, schedule, service_unit, timer_unit};
+use ibexwall_sdk::scanner::{Service, clean_line, running, schedule, service_unit, timer_unit};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::Deserialize;
 use serde_json::Value;
@@ -100,6 +100,9 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     };
     let every = schedule(&config.every)
         .ok_or_else(|| PluginError::invalid("every", "hourly, daily or weekly"))?;
+    if !timer && running(sandbox, SERVICE_UNIT) {
+        return Err(PluginError::invalid("action", "a scan is already running"));
+    }
     if !sandbox.exists(NMAP) {
         return Err(PluginError::invalid(
             "action",
@@ -167,7 +170,8 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     }
     ops.push(Op::SystemdUnit {
         unit: SERVICE_UNIT.into(),
-        action: UnitAction::Start,
+        // A scan takes minutes: the apply must not wait for it.
+        action: UnitAction::StartDetached,
         now: None,
     });
     Ok(ops)
@@ -264,11 +268,21 @@ pub fn evaluate(sandbox: &Sandbox, at: &str) -> Vec<Finding> {
             install_command(sandbox, "nmap").unwrap_or_else(|| "your package manager: nmap".into()),
         );
         "none"
+    } else if running(sandbox, SERVICE_UNIT) {
+        "running"
     } else if xml.is_some() {
         "scanned"
     } else {
         "ready"
     };
+    if case != "none" {
+        let scan = if case == "running" {
+            "running"
+        } else {
+            "available"
+        };
+        args.insert("scan".into(), scan.into());
+    }
     findings.push(detected(ID, "exposure", case, args, None, at));
     findings
 }

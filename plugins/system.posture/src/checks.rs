@@ -124,6 +124,14 @@ fn mandatory_access_note(sandbox: &Sandbox, at: &str) -> Finding {
         .is_some_and(|c| c.lines().any(|l| l.trim() == "SELINUX=disabled"))
     {
         "selinux-disabled"
+    } else if apparmor.is_none() && sandbox.exists("/etc/apparmor.d") {
+        // Installed, but the kernel did not take it up: the boot parameter
+        // decides, and that is the person's to change.
+        args.insert(
+            "enable".into(),
+            "add `apparmor` to the `lsm=` kernel parameter and restart".into(),
+        );
+        "apparmor-installed"
     } else {
         // Fedora ships SELinux, the others AppArmor; IbexWall installs
         // nothing and a boot setting is the person's to change.
@@ -267,10 +275,10 @@ fn mandatory_access_control(sandbox: &Sandbox) -> Check {
 }
 
 /// An active firewall. systemd leaves `invocation:<unit>` under
-/// `/run/systemd/units` for every started unit. `ufw.service` also runs
-/// when ufw is disabled, so it only counts when `ufw.conf` says
-/// `ENABLED=yes`. This says a firewall is running, not that its rules are
-/// good.
+/// `/run/systemd/units` for every started unit. ufw also runs without its
+/// service: Debian's unit exits after loading the rules, so what counts is
+/// `ufw.conf` saying `ENABLED=yes`. This says a firewall is running, not
+/// that its rules are good.
 fn firewall(sandbox: &Sandbox) -> Check {
     let id = "posture.firewall";
     if !sandbox.exists("/run/systemd/units") {
@@ -282,9 +290,7 @@ fn firewall(sandbox: &Sandbox) -> Check {
             .map(str::trim)
             .any(|line| line.eq_ignore_ascii_case("ENABLED=yes"))
     });
-    let active = running("firewalld.service")
-        || running("nftables.service")
-        || (running("ufw.service") && ufw_enabled);
+    let active = running("firewalld.service") || running("nftables.service") || ufw_enabled;
     let outcome = if active {
         CheckOutcome::Pass
     } else {
@@ -718,6 +724,11 @@ mod tests {
         );
         let ubuntu = case(&[("/etc/os-release", b"ID=ubuntu\nID_LIKE=debian\n")], "n6");
         assert_eq!(ubuntu.args["install"], "sudo apt install apparmor");
+        let (n7, installed) = tree(&[("/etc/apparmor.d/foo.profile", b"")], "mac-installed");
+        let note = mandatory_access_note(&installed, "x");
+        assert_eq!(note.summary_key, "detect-mac-apparmor-installed");
+        assert!(note.args["enable"].contains("lsm="));
+        let _ = std::fs::remove_dir_all(n7);
         assert!(
             !fedora.args.contains_key("patch"),
             "a boot setting is never changed for the person"
@@ -744,6 +755,16 @@ mod tests {
             "fw4",
         );
         assert_eq!(firewall(&ufw_off).outcome, CheckOutcome::Fail);
+        // Debian's ufw.service exits after loading the rules: enabled ufw
+        // counts without any service running.
+        let (r45, ufw_noservice) = tree(
+            &[
+                ("/run/systemd/units/invocation:ssh.service", b""),
+                ("/etc/ufw/ufw.conf", b"ENABLED=yes\n"),
+            ],
+            "fw45",
+        );
+        assert_eq!(firewall(&ufw_noservice).outcome, CheckOutcome::Pass);
         let (r5, ufw_on) = tree(
             &[
                 ("/run/systemd/units/invocation:ufw.service", b""),
@@ -752,7 +773,7 @@ mod tests {
             "fw5",
         );
         assert_eq!(firewall(&ufw_on).outcome, CheckOutcome::Pass);
-        for r in [r1, r2, r3, r4, r5] {
+        for r in [r1, r2, r3, r4, r45, r5] {
             let _ = std::fs::remove_dir_all(r);
         }
     }

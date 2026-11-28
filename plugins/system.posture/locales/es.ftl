@@ -58,4 +58,5 @@ detect-mac-selinux-enforcing = SELinux se está aplicando: los programas quedan 
 detect-mac-apparmor = AppArmor está activado: los programas con un perfil quedan confinados a él.
 detect-mac-selinux-permissive = SELinux está activado pero solo registra lo que bloquearía. Para aplicarlo, revisa los registros en busca de denegaciones de programas que uses, luego establece SELINUX=enforcing en /etc/selinux/config y reinicia.
 detect-mac-selinux-disabled = SELinux está instalado pero desactivado en /etc/selinux/config. Al activarlo se reetiquetan los archivos en el próximo reinicio, lo que puede tardar un rato; empieza con el modo permisivo.
+detect-mac-apparmor-installed = AppArmor está instalado pero el kernel no lo activó: falta una configuración de arranque. Añade `apparmor` al parámetro `lsm=` del kernel y reinicia.
 detect-mac-none = No hay ningún control de acceso obligatorio activo. IbexWall no instala nada; para obtener sus paquetes, ejecuta: { $install }. Después necesita un ajuste de arranque, así que sigue la guía de tu distribución.

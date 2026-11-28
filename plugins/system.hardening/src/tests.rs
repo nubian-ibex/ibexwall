@@ -257,7 +257,7 @@ fn a_mount_option_counts_only_on_that_mount_point() {
     )]);
     assert_eq!(status(&off, &probe), Status::Open);
     let (r3, nomount) = tree(&[("/proc/1/mountinfo", "30 1 8:1 / / rw - ext4 /dev/sda1 rw\n")]);
-    assert_eq!(status(&nomount, &probe), Status::Open);
+    assert_eq!(status(&nomount, &probe), Status::Unknown);
     // PID 1's table unreadable (the plugin's own is distorted by its
     // sandbox): cannot tell, never a verdict.
     let (r4, unreadable) = tree(&[("/proc/mounts", "tmpfs /tmp tmpfs rw,noexec 0 0\n")]);

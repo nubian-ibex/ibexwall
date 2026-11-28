@@ -170,10 +170,13 @@ pub fn status(sandbox: &Sandbox, probe: &Probe) -> Status {
                 let (_, point, _, options) = (f.next()?, f.next()?, f.next()?, f.next()?);
                 (point == path).then(|| options.split(',').any(|o| o == option))
             });
-            if found == Some(true) {
-                Status::Applied
-            } else {
-                Status::Open
+            match found {
+                // Debian mounts no /tmp of its own: the item cannot apply
+                // here, so it says so instead of offering a change that
+                // always fails.
+                Some(true) => Status::Applied,
+                Some(false) => Status::Open,
+                None => Status::Unknown,
             }
         }
     }

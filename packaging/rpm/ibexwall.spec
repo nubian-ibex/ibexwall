@@ -14,7 +14,7 @@
 %global __strip /bin/true
 
 Name:           ibexwall
-Version:        0.7.0
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        Security center for Linux
 License:        GPL-3.0-or-later
@@ -170,6 +170,10 @@ if [ "$1" -ge 1 ]; then
 fi
 
 %changelog
+* Sat Nov 28 2026 Nubian Ibex <maintainers@nubian-ibex.invalid> - 0.8.0-1
+- The 0.8.0 release: parallel plugin checks, scans from the app, the
+  compliance round and four more frameworks; see CHANGELOG.md.
+
 * Thu Nov 26 2026 Nubian Ibex <maintainers@nubian-ibex.invalid> - 0.7.0-1
 - System snapshots with snapper around risky changes; see CHANGELOG.md.
 

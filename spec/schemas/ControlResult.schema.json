@@ -69,6 +69,11 @@
     "control_id": {
       "type": "string"
     },
+    "doc": {
+      "default": "",
+      "description": "Where the control is explained, when the profile names a page.",
+      "type": "string"
+    },
     "status": {
       "$ref": "#/$defs/ComplianceStatus"
     },

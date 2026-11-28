@@ -51,6 +51,9 @@ pub struct Control {
     pub checks: Vec<String>,
     #[serde(default)]
     pub references: Vec<ProfileReference>,
+    /// A page on the website that explains this control in plain words.
+    #[serde(default)]
+    pub doc: String,
 }
 
 /// The state of one control after evaluation. `NotAssessed` is never a
@@ -77,6 +80,9 @@ pub struct ControlResult {
     pub status: ComplianceStatus,
     #[serde(default)]
     pub checks: Vec<CheckResult>,
+    /// Where the control is explained, when the profile names a page.
+    #[serde(default)]
+    pub doc: String,
 }
 
 /// The whole evaluation of one profile.

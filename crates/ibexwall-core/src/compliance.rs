@@ -90,6 +90,7 @@ fn evaluate_control(
             title: control.title.clone(),
             status: ComplianceStatus::Excepted,
             checks: Vec::new(),
+            doc: control.doc.clone(),
         };
     }
 
@@ -106,6 +107,7 @@ fn evaluate_control(
                 title: control.title.clone(),
                 status,
                 checks: Vec::new(),
+                doc: control.doc.clone(),
             }
         }
         ControlKind::Automated => {
@@ -156,6 +158,7 @@ fn evaluate_control(
                 title: control.title.clone(),
                 status,
                 checks: resolved,
+                doc: control.doc.clone(),
             }
         }
     }
@@ -371,6 +374,7 @@ mod tests {
             kind,
             checks: checks.iter().map(|s| s.to_string()).collect(),
             references: Vec::new(),
+            doc: String::new(),
         }
     }
 
@@ -501,6 +505,7 @@ mod tests {
                     .map(|i| format!("check-{i}"))
                     .collect(),
                 references: vec![],
+                doc: String::new(),
             };
             let mut checks: Vec<StoredCheck> = Vec::new();
             for i in 0..pass { checks.push(stored(&format!("check-{}", i), CheckOutcome::Pass, 10)); }
@@ -533,6 +538,7 @@ mod tests {
                 title: "t".into(),
                 status: ComplianceStatus::Compliant,
                 checks: vec![],
+                doc: String::new(),
             }],
         };
         let envelope = signed_envelope(&dir, &report, &[], &[], "head", 1_000).unwrap();
@@ -561,12 +567,14 @@ mod tests {
                     title: "A title".into(),
                     status: ComplianceStatus::Compliant,
                     checks: vec![],
+                    doc: String::new(),
                 },
                 ControlResult {
                     control_id: "c.d".into(),
                     title: "C title".into(),
                     status: ComplianceStatus::NotAssessed,
                     checks: vec![],
+                    doc: String::new(),
                 },
             ],
         };

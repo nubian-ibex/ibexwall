@@ -354,6 +354,10 @@ export interface ComplianceProfile {
 export interface Control {
   checks?: string[];
   control_id: string;
+  /**
+   * A page on the website that explains this control in plain words.
+   */
+  doc?: string;
   kind: ControlKind;
   references?: ProfileReference[];
   title: string;
@@ -383,6 +387,10 @@ export interface ComplianceReport {
 export interface ControlResult {
   checks?: CheckResult[];
   control_id: string;
+  /**
+   * Where the control is explained, when the profile names a page.
+   */
+  doc?: string;
   status: ComplianceStatus;
   /**
    * The control's own wording, so the report stands alone.

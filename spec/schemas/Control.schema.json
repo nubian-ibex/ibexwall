@@ -44,6 +44,11 @@
     "control_id": {
       "type": "string"
     },
+    "doc": {
+      "default": "",
+      "description": "A page on the website that explains this control in plain words.",
+      "type": "string"
+    },
     "kind": {
       "$ref": "#/$defs/ControlKind"
     },

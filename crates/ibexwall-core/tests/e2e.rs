@@ -1627,7 +1627,7 @@ fn connection_line(dst: &str, kind: &str, id: &str, hash: &str) -> String {
 #[tokio::test]
 async fn a_newly_installed_program_is_found_without_a_manual_check() {
     let sandbox = prepare_sandbox();
-    let fake = install_fake(&sandbox, "dev.fast", 0);
+    install_fake(&sandbox, "dev.fast", 0);
     let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
     // The plugin says what to install, as the real ones do.
     client

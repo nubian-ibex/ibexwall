@@ -113,12 +113,12 @@
       </p>
 
       {#if counts}
-        {@const done = (counts.compliant ?? 0) + (counts.excepted ?? 0)}
-        {@const total = report.data.controls.length}
-        {#if total > 0 && done === total}
+        <!-- An accepted exception is never compliance. -->
+        {@const applicable = report.data.controls.length - (counts.not_applicable ?? 0)}
+        {#if applicable > 0 && counts.compliant === applicable}
           <p class="complete" role="status">
             <Icon name="circle-check-big" size={18} />
-            {t('compliance-complete', { percent: Math.round((done / total) * 100) })}
+            {t('compliance-complete', { percent: 100 })}
           </p>
         {/if}
         <ul class="summary">

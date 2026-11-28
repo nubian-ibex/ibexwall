@@ -577,6 +577,7 @@ compliance-profiles = Frameworks
 compliance-empty = No compliance profiles are installed.
 compliance-controls = { $count } controls
 compliance-evaluated = Evaluated { $when }
+compliance-complete = { $percent }% of the controls hold
 compliance-status-compliant = Compliant
 compliance-status-non-compliant = Non-compliant
 compliance-status-not-assessed = Not assessed

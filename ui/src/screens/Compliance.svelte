@@ -5,6 +5,7 @@
   import { TransportError, type ComplianceProfileSummary } from '../lib/transport';
   import type { ComplianceReport, ComplianceStatus } from '../gen/contracts';
   import Icon from '../components/Icon.svelte';
+  import Flag from '../components/Flag.svelte';
   import StateMessage from '../components/StateMessage.svelte';
 
   type Load<T> =
@@ -24,6 +25,19 @@
   let profiles = $state<Load<ComplianceProfileSummary[]>>({ status: 'loading' });
   let selected = $state<string | null>(null);
   let report = $state<Load<ComplianceReport>>({ status: 'loading' });
+
+  /** The flag of the body that publishes the framework, or the product
+   * mark for our own. Matched on the name the profile files carry. */
+  function flagOf(framework: string): string {
+    if (framework.includes('IbexWall')) return 'ibex';
+    if (/(LGPD|CMN)/.test(framework)) return 'br';
+    if (/NIST/.test(framework)) return 'us';
+    if (/27001/.test(framework)) return 'globe';
+    if (/BSI|Grundschutz/.test(framework)) return 'de';
+    if (/ANSSI/.test(framework)) return 'fr';
+    if (/GDPR|RGPD/.test(framework)) return 'eu';
+    return 'globe';
+  }
 
   async function loadProfiles() {
     profiles = { status: 'loading' };
@@ -79,7 +93,7 @@
         class:active={selected === profile.framework}
         onclick={() => open(profile.framework)}
       >
-        <span class="name">{profile.framework}</span>
+        <span class="name"><Flag name={flagOf(profile.framework)} />{profile.framework}</span>
         <span class="version">{profile.version}</span>
         <span class="count">{t('compliance-controls', { count: profile.controls })}</span>
       </button>
@@ -99,6 +113,14 @@
       </p>
 
       {#if counts}
+        {@const done = (counts.compliant ?? 0) + (counts.excepted ?? 0)}
+        {@const total = report.data.controls.length}
+        {#if total > 0 && done === total}
+          <p class="complete" role="status">
+            <Icon name="circle-check-big" size={18} />
+            {t('compliance-complete', { percent: Math.round((done / total) * 100) })}
+          </p>
+        {/if}
         <ul class="summary">
           {#each ORDER as status (status)}
             {@const n = counts[status] ?? 0}
@@ -135,6 +157,19 @@
 {/if}
 
 <style>
+  .complete {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--accent);
+    font-weight: 600;
+    margin: 0 0 var(--space-4);
+  }
+  .profiles .name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
   .page-head {
     margin-bottom: var(--space-6);
   }

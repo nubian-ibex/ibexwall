@@ -57,7 +57,21 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
     let degraded = exec
         .attach("sched", "sched_process_exec")
         .err()
-        .map(|error| format!("kernel-side exec capture is off ({error})"));
+        .map(|error| {
+            let mut reason = format!("kernel-side exec capture is off ({error})");
+            // Debian and Ubuntu ship kernels that refuse every kernel-side
+            // event while this is 3 or 4, whatever the capabilities are.
+            if let Some(paranoid) = std::fs::read_to_string("/proc/sys/kernel/perf_event_paranoid")
+                .ok()
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v >= 3)
+            {
+                reason.push_str(&format!(
+                    "; kernel.perf_event_paranoid is {paranoid}, which keeps every kernel-side event off"
+                ));
+            }
+            reason
+        });
     for program in [
         "ibexwall_connect4",
         "ibexwall_connect6",

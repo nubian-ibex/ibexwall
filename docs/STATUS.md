@@ -53,7 +53,18 @@ name, and checks that go on when one plugin is slow.
   Leap 16.1 (desktop pending: the WebKitGTK dependency has another name
   there); on Calculate Linux the binaries run but there is no systemd;
   Flatcar has no GUI or package manager.
-- Checks: fmt, clippy, 849 Rust tests, schemas without drift, 194 UI tests,
+- Found while the maintainer used the installed apps, and fixed (2026-11-27
+  night, all verified on the machines): the posture said "no firewall" on
+  Debian (ufw runs without its service) and asked for an AppArmor that was
+  installed but not enabled at boot; the Hardening screen offered changes a
+  machine cannot apply (the eBPF compiler where the kernel ships it always
+  on, /tmp where it is not a mount) and folded applied items away
+  mid-selection; a restore point read "after"; the /tmp change did not say it
+  needs a restart; the session agent died on every daemon restart (it now
+  reconnects); and a package could ship a stale interface bundle (the stage
+  now rebuilds it when the sources are newer). nmap and rootkit results were
+  said missing because the open ports plugin could not read them.
+- Checks: fmt, clippy, 849 Rust tests, schemas without drift, 195 UI tests,
   22 e2e, UI check, lint and locales.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no
   firewall manager, NetworkManager without resolved): signed packages install,

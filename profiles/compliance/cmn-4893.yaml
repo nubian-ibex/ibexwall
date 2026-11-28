@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Resolução CMN 4.893/2021 as amended by Resolução CMN 5.274/2025,
-# art. 3 § 2. Fourteen items; the host can give evidence for the nine
-# automated ones, the other five are organizational and carry an
+# art. 3 § 2. Fourteen items; the host can give evidence for the eight
+# automated ones, the other six are organizational and carry an
 # attestation control.
 
 framework: "CMN 4.893/2021"
@@ -86,8 +86,7 @@ controls:
     kind: automated
     checks:
       - cves.security_updates
-      - posture.updates_pending
-      - posture.updates_automatic
+      - updates.automatic
     references:
       - id: "art. 3 § 2 VIII e § 8"
         url: "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o%20CMN&numero=5274"

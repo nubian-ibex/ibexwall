@@ -60,7 +60,6 @@ controls:
     kind: automated
     checks:
       - cves.security_updates
-      - posture.updates_pending
     references:
       - id: "art. 46"
         url: "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm"

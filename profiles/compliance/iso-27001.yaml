@@ -48,7 +48,6 @@ controls:
     kind: automated
     checks:
       - cves.security_updates
-      - posture.updates_pending
     references:
       - id: "A.8.8"
         url: "https://www.iso.org/standard/27001"

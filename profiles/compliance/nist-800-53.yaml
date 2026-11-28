@@ -95,7 +95,6 @@ controls:
     kind: automated
     checks:
       - cves.security_updates
-      - posture.updates_pending
     references:
       - id: "SI-2"
         url: "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"

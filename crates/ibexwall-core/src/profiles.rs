@@ -71,6 +71,13 @@ mod tests {
     #[test]
     fn every_shipped_profile_parses_and_carries_its_checks() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/compliance");
+        // `system.posture` reports these as not assessed on every machine, so
+        // a control that names one can never be met.
+        let placeholders = [
+            "posture.updates_pending",
+            "posture.updates_automatic",
+            "posture.firmware_hsi",
+        ];
         let mut parsed = 0;
         for entry in std::fs::read_dir(&dir).expect("the shipped profiles") {
             let profile = parse(&entry.unwrap().path()).expect("a shipped profile parses");
@@ -82,6 +89,13 @@ mod tests {
                     "{}: an automated control needs at least one check",
                     control.control_id
                 );
+                for check in &control.checks {
+                    assert!(
+                        !placeholders.contains(&check.as_str()),
+                        "{}: {check} is never assessed",
+                        control.control_id
+                    );
+                }
             }
             parsed += 1;
         }

@@ -3,10 +3,11 @@
 
 # IbexWall's own recommended baseline. No licensed framework text; the
 # controls are our wording and map straight to the product's checks. Every
-# control is one the app can check and drive: there is nothing here a person
-# has to attest to, so the profile can reach 100% on a machine the app runs
-# on. The organizational controls (backups, incident response) live in the
-# frameworks that carry attestations.
+# control is decided by the app's checks: there is nothing here a person has
+# to attest to. Most can be met with a change the app proposes; some depend on
+# how the machine was installed, such as disk encryption and Secure Boot. The
+# organizational controls (backups, incident response) live in the frameworks
+# that carry attestations.
 framework: IbexWall Baseline
 version: '1.0'
 controls:
@@ -40,7 +41,6 @@ controls:
   title: Updates are installed automatically and on time
   kind: automated
   checks:
-  - posture.updates_automatic
   - updates.automatic
   doc: /articles/endpoint-protection-antivirus-and-mdm-on-linux/
 - control_id: baseline.vulnerabilities
@@ -48,7 +48,6 @@ controls:
   kind: automated
   checks:
   - cves.security_updates
-  - posture.updates_pending
   doc: /articles/endpoint-protection-antivirus-and-mdm-on-linux/
 - control_id: baseline.accounts
   title: No empty password, no stray uid 0, and lockout on
@@ -77,7 +76,7 @@ controls:
   - ssh.hardening
   doc: /articles/corporate-linux-desktop-mandatory-setup/
 - control_id: baseline.antivirus
-  title: An antivirus with fresh signatures is active
+  title: An antivirus with its signatures is in place
   kind: automated
   checks:
   - av.signatures
@@ -123,10 +122,10 @@ controls:
   - posture.core_dumps
   doc: /articles/how-secure-is-my-linux-computer/
 - control_id: baseline.firmware
-  title: Firmware is current
+  title: Firmware update checks are on
   kind: automated
   checks:
-  - posture.firmware_hsi
+  - firmware.fwupd
   doc: /articles/how-secure-is-my-linux-computer/
 - control_id: baseline.audit
   title: Audit and logs are collected, persisted and bounded

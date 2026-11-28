@@ -5,11 +5,13 @@
 //! the one the interface shows) and says, item by item, whether the machine
 //! already has it. It changes nothing and proposes nothing: an item is
 //! applied through the plugin that owns it, by the same reviewed change as
-//! any other. The answer is one information finding with three lists.
+//! any other. The answer is one information finding with three lists, and
+//! one check that weighs nothing in the score, for the compliance profiles
+//! that ask whether the recommended items are in place.
 
 use std::collections::BTreeMap;
 
-use ibexwall_proto::{CheckReport, Finding, FindingStatus, Severity};
+use ibexwall_proto::{CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Severity};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::Deserialize;
 use serde_json::Value;
@@ -182,7 +184,25 @@ pub fn status(sandbox: &Sandbox, probe: &Probe) -> Status {
     }
 }
 
-pub fn evaluate(sandbox: &Sandbox, at: &str) -> Finding {
+/// Whether the recommended items are in place. An open one fails; otherwise
+/// one that cannot be read leaves the answer unknown, never a pass.
+fn recommended_state(catalog: &Catalog, open: &[String], unknown: &[String]) -> CheckOutcome {
+    let any = |ids: &[String]| {
+        catalog
+            .items
+            .iter()
+            .any(|i| i.recommended && ids.contains(&i.id))
+    };
+    if any(open) {
+        CheckOutcome::Fail
+    } else if any(unknown) {
+        CheckOutcome::NotAssessed
+    } else {
+        CheckOutcome::Pass
+    }
+}
+
+pub fn report(sandbox: &Sandbox, at: &str) -> CheckReport {
     let catalog = catalog();
     let (mut applied, mut open, mut unknown) = (vec![], vec![], vec![]);
     for item in &catalog.items {
@@ -192,6 +212,7 @@ pub fn evaluate(sandbox: &Sandbox, at: &str) -> Finding {
             Status::Unknown => unknown.push(item.id.clone()),
         }
     }
+    let outcome = recommended_state(&catalog, &open, &unknown);
     let args = BTreeMap::from([
         ("applied".to_string(), applied.join(",")),
         ("open".to_string(), open.join(",")),
@@ -199,7 +220,7 @@ pub fn evaluate(sandbox: &Sandbox, at: &str) -> Finding {
         ("applied_count".to_string(), applied.len().to_string()),
         ("total".to_string(), catalog.items.len().to_string()),
     ]);
-    Finding {
+    let finding = Finding {
         id: "hardening.state".into(),
         plugin: "system.hardening".into(),
         severity: Severity::Info,
@@ -210,6 +231,15 @@ pub fn evaluate(sandbox: &Sandbox, at: &str) -> Finding {
         remediation: None,
         status: FindingStatus::Open,
         detected_at: at.into(),
+    };
+    CheckReport {
+        results: vec![CheckResult {
+            id: "hardening.state".into(),
+            // Info weighs nothing: advice never lowers the score.
+            severity: Severity::Info,
+            outcome,
+        }],
+        findings: vec![finding],
     }
 }
 
@@ -232,10 +262,7 @@ impl Plugin for Hardening {
     }
 
     async fn check(&self, _config: Value) -> Result<CheckReport, PluginError> {
-        Ok(CheckReport {
-            results: vec![],
-            findings: vec![evaluate(&Sandbox::system(), "1970-01-01T00:00:00Z")],
-        })
+        Ok(report(&Sandbox::system(), "1970-01-01T00:00:00Z"))
     }
 }
 

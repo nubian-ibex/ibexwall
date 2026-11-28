@@ -273,7 +273,7 @@ fn the_finding_lists_what_is_applied_open_and_unknown_as_information() {
         ("/proc/sys/kernel/kptr_restrict", "2\n"),
         ("/proc/sys/kernel/dmesg_restrict", "0\n"),
     ]);
-    let note = evaluate(&sandbox, "x");
+    let note = report(&sandbox, "x").findings.remove(0);
     assert_eq!(note.severity, Severity::Info);
     assert!(
         note.args["applied"]
@@ -296,4 +296,68 @@ fn the_finding_lists_what_is_applied_open_and_unknown_as_information() {
         .sum();
     assert_eq!(total, counted);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Compliance profiles name `hardening.state`, so the plugin has to report
+/// it as a check; it weighs nothing, because catalog advice never lowers
+/// the score.
+#[test]
+fn the_catalog_state_is_a_check_that_follows_the_recommended_items() {
+    let catalog = catalog();
+    let sysctls: Vec<(String, String)> = catalog
+        .items
+        .iter()
+        .filter(|i| i.recommended)
+        .filter_map(|i| match &i.probe {
+            Probe::Sysctl { keys } => Some(keys),
+            _ => None,
+        })
+        .flatten()
+        .map(|k| {
+            let path = format!("/proc/sys/{}", k.key.replace('.', "/"));
+            (path, k.want.clone())
+        })
+        .collect();
+    let blocked: String = catalog
+        .items
+        .iter()
+        .filter(|i| i.recommended)
+        .filter_map(|i| match &i.probe {
+            Probe::Modules { group } => ibexwall_plugin_modules::GROUPS
+                .iter()
+                .find(|g| g.id == group),
+            _ => None,
+        })
+        .flat_map(|g| g.modules.iter())
+        .map(|m| format!("install {m} /bin/false\n"))
+        .collect();
+    let mut files: Vec<(&str, &str)> = sysctls
+        .iter()
+        .map(|(p, v)| (p.as_str(), v.as_str()))
+        .collect();
+    files.push(("/etc/modprobe.d/x.conf", &blocked));
+    let check = |sandbox: &Sandbox| {
+        let results = report(sandbox, "t").results;
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, "hardening.state");
+        assert_eq!(results[0].severity.weight(), 0);
+        results[0].outcome
+    };
+
+    let (r1, applied) = tree(&files);
+    assert_eq!(check(&applied), CheckOutcome::Pass);
+
+    // A kernel without one of the keys: cannot tell, never a pass.
+    let (r2, unknown) = tree(&files[1..]);
+    assert_eq!(check(&unknown), CheckOutcome::NotAssessed);
+
+    // One recommended item open outweighs the unknown one.
+    let mut weaker = files[1..].to_vec();
+    weaker.pop();
+    let (r3, open) = tree(&weaker);
+    assert_eq!(check(&open), CheckOutcome::Fail);
+
+    for r in [r1, r2, r3] {
+        std::fs::remove_dir_all(r).unwrap();
+    }
 }

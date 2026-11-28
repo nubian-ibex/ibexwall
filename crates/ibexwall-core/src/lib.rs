@@ -104,6 +104,7 @@ async fn serve_listener(listener: UnixListener, dev_key: Option<PathBuf>) -> Res
     };
     start_monitor(api.core());
     api.core().refresh_findings_after_boot();
+    api.core().watch_package_changes();
     serve_varlink(listener, service_info(), Arc::new(api)).await
 }
 
@@ -440,6 +441,51 @@ impl Core {
     pub async fn findings_settled(&self) {
         let mut running = self.refreshes.subscribe();
         let _ = tokio::time::timeout(REFRESH_WAIT, running.wait_for(|n| *n == 0)).await;
+    }
+
+    /// When the package database changes, a program the person was told to
+    /// install may just have arrived: the plugins that say something is
+    /// missing are re-checked, so their cards follow without a manual
+    /// "Check now". The database paths are the distributions'; under a
+    /// sandbox root they are fixtures.
+    pub fn watch_package_changes(self: &Arc<Self>) {
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut last = crate::monitor::newest_mtime(&core.root);
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                let now = crate::monitor::newest_mtime(&core.root);
+                if now == last {
+                    continue;
+                }
+                last = now;
+                core.refresh_missing_program_plugins();
+            }
+        });
+    }
+
+    /// Re-checks the plugins whose stored findings ask for a program.
+    pub fn refresh_missing_program_plugins(self: &Arc<Self>) {
+        let mut targets: Vec<String> = Vec::new();
+        if let Ok(findings) = self.state.list_findings(None) {
+            for finding in &findings {
+                let id = finding["id"].as_str().unwrap_or_default();
+                let install = finding["args"]["install"].as_str().is_some();
+                if id.starts_with("detect.") && install {
+                    let plugin = finding["plugin"].as_str().unwrap_or_default();
+                    if !plugin.is_empty() && !targets.iter().any(|t| t == plugin) {
+                        targets.push(plugin.to_string());
+                    }
+                }
+            }
+        }
+        if targets.is_empty() {
+            return;
+        }
+        tracing::debug!(plugins = ?targets, "the package database changed");
+        for plugin in targets {
+            self.refresh_plugin_findings(Some(&plugin));
+        }
     }
 
     /// Checks every enabled plugin once the machine has finished booting, so

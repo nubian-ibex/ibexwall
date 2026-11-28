@@ -37,6 +37,10 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   restart, instead of leaving it looking not applied.
 - Ask mode wakes up for an app on its first connection: a mode set for an app
   the monitor had never seen stayed inert, and nothing said so.
+- The "what is missing" cards follow an installation: when the package
+  database changes, the plugins that asked for a program are checked again,
+  no manual "Check now" needed. The antimalware card now offers the install
+  command like the others.
 - Apps and network: when the monitor runs limited (Debian and Ubuntu keep the
   kernel from recording program starts), the screen says that per-program Ask
   and Block cannot act, instead of applying a rule that does nothing.

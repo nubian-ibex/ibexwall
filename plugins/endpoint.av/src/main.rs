@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use ibexwall_proto::{
     CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Op, Severity, UnitAction,
 };
-use ibexwall_sdk::detect::detected;
+use ibexwall_sdk::detect::{detected, install_command};
 use ibexwall_sdk::scanner::running;
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde::{Deserialize, Deserializer};
@@ -351,6 +351,22 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             "av-noscanner-title",
             "av-noscanner-summary",
             BTreeMap::new(),
+        ));
+        // The same words reach the "what is missing" list: with an install
+        // command it shows there like every other card.
+        let mut args = BTreeMap::new();
+        args.insert(
+            "install".into(),
+            install_command(sandbox, "clamav")
+                .unwrap_or_else(|| "your package manager: clamav".into()),
+        );
+        findings.push(detected(
+            "endpoint.av",
+            "av",
+            "none",
+            args,
+            None,
+            detected_at,
         ));
         results.push(CheckResult {
             id: "av.scanner".into(),

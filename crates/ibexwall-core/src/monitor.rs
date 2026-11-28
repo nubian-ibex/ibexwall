@@ -324,7 +324,7 @@ impl Monitor {
 }
 
 /// The newest mtime among the package managers' databases under `root`.
-fn newest_mtime(root: &Path) -> Option<i64> {
+pub(crate) fn newest_mtime(root: &Path) -> Option<i64> {
     ["var/lib/rpm", "var/lib/dpkg/status", "var/lib/pacman/local"]
         .iter()
         .filter_map(|relative| std::fs::metadata(root.join(relative)).ok())

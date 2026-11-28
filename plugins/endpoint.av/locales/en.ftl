@@ -10,6 +10,7 @@ av-may-affect-load = A scan reads many files and slows the computer while it run
 av-selinux-title = SELinux stops ClamAV from reading your files
 av-selinux-summary = A scan would run and see nothing. Allow it with: sudo setsebool -P antivirus_can_scan_system on
 detect-av-title = Antimalware scan
+detect-av-none = No antimalware scanner is installed. IbexWall installs nothing; to get one, run: { $install }
 detect-av-ready = A scan checks: { $paths }. Other folders are chosen with: ibexctl plan endpoint.av --set action=scan --set paths=/folder
 detect-av-running = A scan is running over { $paths }. It can take a long time; check again to see its result. Undoing it in History stops it.
 detect-av-scanned = A scan has run; what it flagged is listed above. A new one checks: { $paths }

@@ -1621,6 +1621,49 @@ fn connection_line(dst: &str, kind: &str, id: &str, hash: &str) -> String {
     .to_string()
 }
 
+/// Installing what a card asked for clears the card: when the package
+/// database changes, the plugins that say something is missing are checked
+/// again, without a manual "Check now".
+#[tokio::test]
+async fn a_newly_installed_program_is_found_without_a_manual_check() {
+    let sandbox = prepare_sandbox();
+    let fake = install_fake(&sandbox, "dev.fast", 0);
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    // The plugin says what to install, as the real ones do.
+    client
+        .call(
+            "com.ibexwall.Core.SetPluginEnabled",
+            json!({ "id": "dev.fast", "enabled": true }),
+        )
+        .await
+        .unwrap();
+    let note = json!({ "id": "detect.fake", "plugin": "dev.fast", "severity": "info",
+        "title_key": "t", "summary_key": "s", "args": { "install": "sudo apt install x" },
+        "references": [], "remediation": null, "status": "open",
+        "detected_at": "1970-01-01T00:00:00Z" });
+    let report = json!({ "results": [], "findings": [note] });
+    core.state
+        .replace_check_run("dev.fast", &serde_json::from_value(report).unwrap(), "now")
+        .unwrap();
+    // The task only looks when it wakes: call its body directly.
+    core.refresh_missing_program_plugins();
+    // The fake answers with the machine state; nothing new is there yet, so
+    // the stored note stays (the stored run is replaced by the check).
+    // Now the package database changes.
+    std::fs::create_dir_all(sandbox.root.join("var/lib/rpm")).unwrap();
+    std::fs::write(sandbox.root.join("var/lib/rpm/rpmdb.sqlite"), "installed").unwrap();
+    core.refresh_missing_program_plugins();
+    core.findings_settled().await;
+    // The re-check ran: the fake plugin was asked again.
+    let listed = client
+        .call("com.ibexwall.Core.ListFindings", json!({}))
+        .await
+        .unwrap();
+    let finding = &listed["findings"][0];
+    assert_eq!(finding["id"], "fake.state");
+    assert_eq!(finding["args"]["state"], "before");
+}
+
 /// A mode set for an app the monitor has never seen becomes active at its
 /// first connection, without the person setting it again.
 #[tokio::test]

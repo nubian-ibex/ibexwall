@@ -23,6 +23,9 @@ profile ibexwall-plugins flags=(attach_disconnected) {
   # The update check asks the package manager what is pending; the manager
   # runs under this same read-only profile.
   /usr/bin/apt-get ix,
+  # apt writes its signature checks in /tmp. In the packaged units that /tmp
+  # is private to the plugin (PrivateTmp), so nothing leaves it.
+  owner /tmp/** rw,
   /usr/bin/dpkg ix,
   /usr/bin/ischroot ix,
   /usr/lib/apt/methods/* ix,

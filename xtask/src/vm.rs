@@ -54,7 +54,7 @@ const DISTROS: &[Distro] = &[
     },
     Distro {
         id: "ubuntu-24.04",
-        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3",
+        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3 apparmor",
         image: Some(Image {
             base_url: "https://cloud-images.ubuntu.com/releases/24.04/release",
             file: "ubuntu-24.04-server-cloudimg-amd64.img",
@@ -64,7 +64,7 @@ const DISTROS: &[Distro] = &[
     },
     Distro {
         id: "ubuntu-26.04",
-        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3",
+        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3 apparmor",
         image: Some(Image {
             base_url: "https://cloud-images.ubuntu.com/releases/26.04/release",
             file: "ubuntu-26.04-server-cloudimg-amd64.img",
@@ -74,7 +74,7 @@ const DISTROS: &[Distro] = &[
     },
     Distro {
         id: "debian",
-        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3",
+        install: "sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq polkitd python3 apparmor",
         image: Some(Image {
             base_url: "https://cloud.debian.org/images/cloud/trixie/latest",
             file: "debian-13-generic-amd64.qcow2",

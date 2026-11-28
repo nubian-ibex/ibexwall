@@ -22,6 +22,14 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Fixed
 
+- The system posture no longer says "no firewall is running" on Debian, where
+  ufw runs without its service, and names an AppArmor that is installed but
+  not enabled at boot, instead of asking for the package again.
+- The Hardening screen no longer offers a change for a setting this machine
+  cannot apply at all (running programs from /tmp where /tmp is not a mount,
+  or the eBPF compiler where the kernel ships it always on), and no longer
+  folds away what a person applies while the screen is open.
+- A restore point reads "undoes the changes made after it", not "after".
 - The vulnerability check works under AppArmor: apt could not write its own
   signature checks in /tmp, so its findings never appeared on Debian and
   Ubuntu.

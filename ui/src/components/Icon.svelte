@@ -19,6 +19,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
   import CircleCheckBig from '@lucide/svelte/icons/circle-check-big';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import BadgeCheck from '@lucide/svelte/icons/badge-check';
   import Building2 from '@lucide/svelte/icons/building-2';
   import X from '@lucide/svelte/icons/x';
@@ -46,6 +47,7 @@
     'triangle-alert': TriangleAlert,
     'circle-question-mark': CircleQuestionMark,
     'circle-check-big': CircleCheckBig,
+    'external-link': ExternalLink,
     x: X,
   } as const;
 

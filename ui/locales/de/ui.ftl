@@ -577,6 +577,7 @@ compliance-profiles = Rahmen
 compliance-empty = Keine Konformitätsprofile installiert.
 compliance-controls = { $count } Kontrollen
 compliance-evaluated = Bewertet { $when }
+compliance-doc = Wo es erklärt wird
 compliance-complete = { $percent }% der Kontrollen sind in Ordnung
 compliance-status-compliant = Konform
 compliance-status-non-compliant = Nicht konform

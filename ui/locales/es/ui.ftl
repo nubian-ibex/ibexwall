@@ -577,6 +577,7 @@ compliance-profiles = Marcos
 compliance-empty = No hay perfiles de conformidad instalados.
 compliance-controls = { $count } controles
 compliance-evaluated = Evaluado { $when }
+compliance-doc = Dónde se explica
 compliance-complete = { $percent }% de los controles están en orden
 compliance-status-compliant = Conforme
 compliance-status-non-compliant = No conforme

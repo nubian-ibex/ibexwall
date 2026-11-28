@@ -144,6 +144,17 @@
             <div>
               <span class="title">{control.title}</span>
               <span class="id mono">{control.control_id}</span>
+              {#if control.doc}
+                <a
+                  class="doc"
+                  href={`https://ibexwall.com${control.doc}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t('compliance-doc')}
+                  <Icon name="external-link" size={12} />
+                </a>
+              {/if}
             </div>
           </li>
         {/each}
@@ -157,6 +168,12 @@
 {/if}
 
 <style>
+  .doc {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: 13px;
+  }
   .complete {
     display: flex;
     align-items: center;

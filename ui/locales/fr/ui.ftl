@@ -577,6 +577,7 @@ compliance-profiles = Référentiels
 compliance-empty = Aucun profil de conformité n'est installé.
 compliance-controls = { $count } contrôles
 compliance-evaluated = Évalué { $when }
+compliance-doc = Où c'est expliqué
 compliance-complete = { $percent }% des contrôles sont en ordre
 compliance-status-compliant = Conforme
 compliance-status-non-compliant = Non conforme

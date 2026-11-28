@@ -201,7 +201,10 @@ dbus_system_bus_client(ibexwall_plugin_t)
 # those, and only those operations, are allowed on the database.
 rpm_exec(ibexwall_plugin_t)
 rpm_read_db(ibexwall_plugin_t)
-allow ibexwall_plugin_t rpm_var_lib_t:file { write setattr map };
+# The database itself, and the lock and scratch files dnf5 keeps beside it:
+# what the unit mounts as its own state, nothing outside it.
+allow ibexwall_plugin_t rpm_var_lib_t:file { write setattr map create unlink };
+allow ibexwall_plugin_t rpm_var_lib_t:dir { write add_name remove_name };
 dev_read_sysfs(ibexwall_plugin_t)
 dev_read_urand(ibexwall_plugin_t)
 miscfiles_read_localization(ibexwall_plugin_t)

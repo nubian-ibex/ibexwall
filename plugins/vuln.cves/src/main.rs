@@ -298,7 +298,17 @@ pub fn evaluate(sandbox: &Sandbox, runner: &dyn Runner, detected_at: &str) -> Ch
             }
         }
         "apt" => {
-            let Some(out) = runner.run("/usr/bin/apt-get", &["-s", "-q", "upgrade"]) else {
+            // An empty cache path keeps apt's cache in memory (apt.conf(5)).
+            let argv = [
+                "-o",
+                "Dir::Cache::pkgcache=",
+                "-o",
+                "Dir::Cache::srcpkgcache=",
+                "-s",
+                "-q",
+                "upgrade",
+            ];
+            let Some(out) = runner.run("/usr/bin/apt-get", &argv) else {
                 return empty(CheckOutcome::NotAssessed);
             };
             let updates = parse_apt(&out);
@@ -505,5 +515,31 @@ mod tests {
         let more = report.findings.last().unwrap();
         assert_eq!(more.args["count"], "7");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The profile lets a plugin write nothing of the system's: when the
+    /// package database is newer than apt's cache, apt would rebuild it on
+    /// disk and be refused, so it is told to keep the cache in memory.
+    #[test]
+    fn apt_is_asked_to_write_no_cache() {
+        #[derive(Default)]
+        struct Record(std::sync::Mutex<Vec<String>>);
+        impl Runner for Record {
+            fn run(&self, program: &str, args: &[&str]) -> Option<String> {
+                let argv = format!("{program} {}", args.join(" "));
+                self.0.lock().unwrap().push(argv);
+                Some("0 upgraded, 0 newly installed, 0 to remove.\n".into())
+            }
+        }
+        let root = std::env::temp_dir().join(format!("ibx-cves-apt-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::write(root.join("etc/os-release"), "ID=debian\n").unwrap();
+        let runner = Record::default();
+        evaluate(&Sandbox::at(&root), &runner, "t");
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            *runner.0.lock().unwrap(),
+            ["/usr/bin/apt-get -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -s -q upgrade"]
+        );
     }
 }

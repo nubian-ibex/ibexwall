@@ -64,6 +64,15 @@ name, and checks that go on when one plugin is slow.
   reconnects); and a package could ship a stale interface bundle (the stage
   now rebuilds it when the sources are newer). nmap and rootkit results were
   said missing because the open ports plugin could not read them.
+- Found while exercising Ask on the desktops: the kernel verdict per program
+  reads the path the exec tracepoint recorded, and Debian and Ubuntu keep
+  that off (`kernel.perf_event_paranoid` 3 or 4), so per-program Ask and
+  Block act on nothing there; the Apps screen and the guides now say so, and
+  what still works. A fix inside the eBPF program is proposed for the next
+  release (it changes how verdicts resolve). The integrated ask path on a
+  real connection has no automated test (the f6 ask scenarios feed the loader
+  directly or use a spike table); the scenario is pending. The f6 phase
+  itself is green on Fedora (all nine scenarios).
 - Checks: fmt, clippy, 849 Rust tests, schemas without drift, 195 UI tests,
   22 e2e, UI check, lint and locales.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no

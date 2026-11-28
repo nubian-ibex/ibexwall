@@ -10,9 +10,11 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Added
 
-- The Baseline reaches 100%: every control is one the app can check and
-  drive, the report links each to the page that explains it, and the screen
-  opens with the percent and a check when it holds.
+- Compliance profiles for BSI IT-Grundschutz (Compendium 2022), ANSSI
+  BP-028 v2.0, GDPR article 32 and NSA/CISA guidance.
+- Every control of the Baseline is automated and links to the page that
+  explains it; the organizational ones stay in the frameworks that carry
+  attestations. The screen says so when every control that applies holds.
 - `ibexctl compliance attest` and `compliance exception` record, with the
   owner, statement or reason and an expiry, the person's answer for the
   controls that need one (root; the controls live in the frameworks that
@@ -29,6 +31,14 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Fixed
 
+- Compliance: four checks the profiles named were never reported (the
+  hardening catalog state, pending and automatic updates, and the firmware
+  level), so their controls stayed "not assessed" on every machine and no
+  report could be complete. The hardening catalog now reports whether its
+  recommended items are in place, without weighing on the score, and the
+  profiles name the checks that measure the other three.
+- Compliance: the CMN 4.893 notes count eight automated items and six that
+  need a person, as the profile does.
 - The system posture no longer says "no firewall is running" on Debian, where
   ufw runs without its service, and names an AppArmor that is installed but
   not enabled at boot, instead of asking for the package again.

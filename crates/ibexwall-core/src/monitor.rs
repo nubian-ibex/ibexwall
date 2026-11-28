@@ -252,10 +252,8 @@ impl Monitor {
         for (observation, alert) in recorded {
             self.raise(core, observation, alert, now);
         }
-        if first_connection {
-            if let Err(error) = self.refresh_policy(core) {
-                tracing::error!(%error, "rebuilding the app policy failed");
-            }
+        if first_connection && let Err(error) = self.refresh_policy(core) {
+            tracing::error!(%error, "rebuilding the app policy failed");
         }
         Ok(())
     }

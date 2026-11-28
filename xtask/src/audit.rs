@@ -7,6 +7,7 @@
 //! found it.
 
 use std::path::Path;
+use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
@@ -27,7 +28,9 @@ apply_keep() {
 pkg() {
   case $FAM in
   rpm) sudo dnf install -y -q "$@" >/tmp/pkg.log 2>&1 ;;
-  deb) sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "$@" >/tmp/pkg.log 2>&1 ;;
+  # The image's package lists can be stale or absent; install after an
+  # update or the failure only shows up two scenarios later.
+  deb) { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "$@"; } >>/tmp/pkg.log 2>&1 || { echo "PKG FAILED ($*)"; tail -8 /tmp/pkg.log; return 1; } ;;
   arch) sudo pacman -S --noconfirm --needed "$@" >/tmp/pkg.log 2>&1 ;;
   esac || { echo "INSTALLING $* FAILED"; tail -15 /tmp/pkg.log; return 1; }
 }
@@ -325,13 +328,14 @@ const CONTAINERS: &str = r#"
 enable net.vpn
 case $FAM in
 rpm) CT=podman; pkg podman wireguard-tools ;;
-deb) CT=docker; pkg docker.io wireguard-tools iptables; sudo systemctl enable --now docker >/dev/null 2>&1 ;;
+deb) CT=docker; pkg docker.io docker-cli wireguard-tools iptables; sudo systemctl enable --now docker >/dev/null 2>&1 ;;
 arch) CT=docker; pkg docker wireguard-tools; sudo systemctl enable --now docker >/dev/null 2>&1 ;;
 esac
 if [ -e /etc/apparmor.d/wg ] && command -v apparmor_parser >/dev/null; then sudo apparmor_parser -R /etc/apparmor.d/wg 2>/dev/null || true; fi
-IMG=docker.io/library/busybox
-for _ in 1 2 3; do sudo $CT pull -q $IMG >/dev/null 2>&1 && break; sleep 10; done
-sudo $CT image inspect $IMG >/dev/null || { echo "THE IMAGE COULD NOT BE PULLED"; exit 1; }
+IMG=localhost/ibxwall-busybox
+sudo $CT load -i /tmp/ibx-busybox.tar >/tmp/load.log 2>&1 || { echo "THE IMAGE WOULD NOT LOAD"; ls -la /tmp/ibx-busybox.tar; tail -6 /tmp/load.log; $CT version; exit 1; }
+sudo $CT tag $(sudo $CT image ls --format '{{.ID}}' busybox | head -1) $IMG >/dev/null 2>&1 || true
+sudo $CT image inspect $IMG >/dev/null || { echo "THE LOADED IMAGE IS MISSING"; exit 1; }
 PEER=${SSH_CLIENT%% *}
 KS=
 cleanup() {
@@ -460,6 +464,21 @@ pub fn run(vm: &Vm, workspace: &Path, install: &str) -> Result<()> {
         .context("installing python3 and polkit in the VM")?;
     pipe_file(vm, &input, "cat > /tmp/ibx-input.tar.gz")?;
     pipe_data(vm, DRIVER, "cat > /tmp/ibx-drive.py")?;
+    // The containers scenario loads its image from here, so it does not
+    // depend on a registry being reachable from inside the guest.
+    let busybox = workspace.join("target/busybox.tar");
+    if !busybox.exists() {
+        let status = Command::new("docker")
+            .args(["save", "-o"])
+            .arg(&busybox)
+            .arg("busybox:latest")
+            .status()
+            .context("docker save busybox; is docker available on the host?")?;
+        if !status.success() {
+            bail!("saving the busybox image failed");
+        }
+    }
+    pipe_file(vm, &busybox, "cat > /tmp/ibx-busybox.tar")?;
 
     let mut failures = 0;
     macro_rules! scenario {

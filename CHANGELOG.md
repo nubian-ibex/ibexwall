@@ -10,6 +10,13 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Added
 
+- The Baseline reaches 100%: every control is one the app can check and
+  drive, the report links each to the page that explains it, and the screen
+  opens with the percent and a check when it holds.
+- `ibexctl compliance attest` and `compliance exception` record, with the
+  owner, statement or reason and an expiry, the person's answer for the
+  controls that need one (root; the controls live in the frameworks that
+  carry attestations).
 - Desktop app: scan now or on a schedule for the antimalware, rootkit,
   OpenSCAP and open ports plugins. A scan no longer holds the change until it
   ends: it runs on, the plugin says so, and undoing it stops it. A scan that

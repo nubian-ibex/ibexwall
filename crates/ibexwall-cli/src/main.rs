@@ -210,6 +210,35 @@ enum ComplianceCmd {
         #[arg(long, default_value = "json")]
         format: String,
     },
+    /// Record a person's attestation that an organizational control holds.
+    Attest {
+        /// The control's id, like `lgpd.incident-response`.
+        control: String,
+        /// Who takes responsibility for it.
+        #[arg(long)]
+        owner: String,
+        /// The statement of how it holds, in the person's words.
+        #[arg(long)]
+        statement: String,
+        /// When it must be revisited, `YYYY-MM-DD`.
+        #[arg(long)]
+        expires: Option<String>,
+    },
+    /// Record a documented exception: why a control is not met now and until
+    /// when the risk is accepted.
+    Exception {
+        /// The control's id.
+        control: String,
+        /// Who accepts the risk.
+        #[arg(long)]
+        owner: String,
+        /// The reason the control is not met.
+        #[arg(long)]
+        reason: String,
+        /// When the risk must be revisited, `YYYY-MM-DD`.
+        #[arg(long)]
+        expires: String,
+    },
 }
 
 #[derive(Subcommand)]

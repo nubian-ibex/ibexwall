@@ -225,3 +225,14 @@ async fn a_check_that_could_not_run_is_an_error() {
         Ok(Finish::Findings(1))
     ));
 }
+
+#[test]
+fn expires_at_reads_a_date_and_refuses_the_rest() {
+    use crate::commands::expires_at;
+    // End of the named day, so an expiry named on the 1st holds through it.
+    assert_eq!(expires_at(Some("2026-12-01")).ok(), Some(Some(1796169599)));
+    assert_eq!(expires_at(None).ok(), Some(None));
+    for bad in ["1/1/2027", "2027-13-01", "2026-02-30", "next-week", ""] {
+        assert!(expires_at(Some(bad)).is_err(), "{bad} passed");
+    }
+}

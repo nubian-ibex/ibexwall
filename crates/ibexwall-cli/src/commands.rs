@@ -44,7 +44,98 @@ pub(crate) async fn compliance(
             }
             Ok(Finish::Done)
         }
+        ComplianceCmd::Attest {
+            control,
+            owner,
+            statement,
+            expires,
+        } => {
+            client
+                .call(
+                    "com.ibexwall.Core.SetAttestation",
+                    serde_json::json!({
+                        "control_id": control, "owner": owner, "statement": statement,
+                        "expires_at": expires_at(expires.as_deref())?,
+                    }),
+                )
+                .await?;
+            println!("attestation recorded for {control}");
+            Ok(Finish::Done)
+        }
+        ComplianceCmd::Exception {
+            control,
+            owner,
+            reason,
+            expires,
+        } => {
+            client
+                .call(
+                    "com.ibexwall.Core.SetException",
+                    serde_json::json!({
+                        "control_id": control, "owner": owner, "justification": reason,
+                        "expires_at": expires_at(Some(expires.as_str()))?,
+                    }),
+                )
+                .await?;
+            println!("exception recorded for {control}");
+            Ok(Finish::Done)
+        }
     }
+}
+
+/// Unix seconds from `YYYY-MM-DD` (end of that day, so an expiry named on
+/// the 1st holds through it). `None` means never.
+pub(crate) fn expires_at(expires: Option<&str>) -> Result<Option<i64>, CliError> {
+    let Some(date) = expires else {
+        return Ok(None);
+    };
+    let Some((year, month, day)) = date
+        .split('-')
+        .map(|n| n.parse::<i64>().ok())
+        .collect::<Option<Vec<i64>>>()
+        .map(|n| (n.first().copied(), n.get(1).copied(), n.get(2).copied()))
+    else {
+        return Err(CliError::Other(anyhow::anyhow!(
+            "expires: {date} is not `YYYY-MM-DD`"
+        )));
+    };
+    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
+        return Err(CliError::Other(anyhow::anyhow!(
+            "expires: {date} is not `YYYY-MM-DD`"
+        )));
+    };
+    if !(2026..=2099).contains(&year) || !(1..=12).contains(&month) {
+        return Err(CliError::Other(anyhow::anyhow!(
+            "expires: {date} is not a plausible `YYYY-MM-DD`"
+        )));
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ][(month - 1) as usize];
+    if !(1..=days).contains(&day) {
+        return Err(CliError::Other(anyhow::anyhow!(
+            "expires: {date} is not a real date"
+        )));
+    }
+    // Days-from-civil without a dependency: Howard Hinnant's algorithm.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = ((153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5) + day - 1;
+    let doe = yoe * 365 + yoe.div_euclid(4) - yoe.div_euclid(100) + doy;
+    Ok(Some((era * 146097 + doe - 719468) * 86400 + 86399))
 }
 
 pub(crate) async fn plugins(

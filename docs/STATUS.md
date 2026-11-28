@@ -3,13 +3,43 @@
 
 # STATUS
 
-Last updated: 2026-11-28 (0.8.0 release candidate on `v0.8.0-dev`)
+Last updated: 2026-11-28 (0.8.0 release candidate, matrix on the final
+commits)
 
 ## Current phase
 
 **Now: 0.8.0 release candidate** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):
 
+- Found by checking the four new profiles against the documents
+  themselves: several references named another requirement or one no check
+  can show. The profiles were rewritten on the source text (BSI now includes
+  SYS.2.3, the Linux client module; ANSSI cites the recommendation each
+  check relates to; NSA/CISA rests on AA23-278A and the UEFI Secure Boot
+  sheet; GDPR leaves the testing process to a person), and the site and the
+  docs were corrected and redeployed.
+- Found by a new f10 scenario (`s4`: every check a profile names must be
+  reported, and an attestation and an exception must count): four checks the
+  profiles named were never reported, so their controls stayed "not
+  assessed" on every machine and no report could be complete. Fixed: the
+  hardening catalog reports whether its recommended items are in place
+  (information severity, so catalog advice still does not move the score),
+  the ClamAV signature check is reported as pass or fail instead of only as
+  a failure, and the profiles name the checks that measure updates and
+  firmware instead of three posture placeholders that always answer not
+  assessed.
+- Found on the matrix: the compliance screen counted an accepted exception
+  and a not-applicable control toward its 100% line (fixed with a UI test);
+  the vulnerability check drew AppArmor and SELinux denials from the
+  package managers' cache and state, and the apt one could fail the removal
+  that ran at the same time (the cache is kept in memory now; the SELinux
+  policy lets the plugin write the package managers' own state); one arch
+  desktop run failed d5/d6/d8 at the first interactive prompt and passed on
+  the rerun, recorded as a flake.
+- The release artifacts built earlier are stale (they carry the compliance
+  defects); they are rebuilt after the matrix passes. The local tag v0.8.0
+  was deleted for pointing at the defective commit and is recreated on the
+  final one.
 - The release work is done and verified: version bumped to 0.8.0 (workspace,
   MCP, plugins, Tauri, UI), CHANGELOG dated 2026-11-28, and the release
   artifacts built and verified locally (`cargo xtask release --version

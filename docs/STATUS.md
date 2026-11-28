@@ -12,33 +12,42 @@ Last updated: 2026-11-27 (0.7.0 published, 0.8 in progress)
 folded sections and plugin state dots in the app, the missing exposed-ports
 name, and checks that go on when one plugin is slow.
 
-- M1 done: plugins are checked side by side. Verified: two e2e tests (the
-  slow-plugin one failed before the change) and, on a Fedora 45 VM with the 32
-  plugins on, reads after an apply and after an undo that answered with old
-  findings before and new ones after; three full checks gave the same 63
-  findings as one plugin at a time. A read after a change still waits its 10 s
-  while a slow check runs.
-- The three added defects are fixed, each with a test that failed first:
-  - the daemon refuses unknown arguments;
-  - turning a protection on, or importing it on, checks it (this showed a
-    second one, also fixed: simultaneous calls started two plugin processes
-    where systemd does not start them);
-  - the agent starts at login through an XDG autostart entry, and its unit
-    starts with user namespaces off. Verified on Fedora, Ubuntu, Debian and
-    EndeavourOS by starting the generated autostart unit; a real new login,
-    XFCE above all, is not verified.
-- M2 done: the app names the plugins a run could not check. Verified by core
-  and UI tests; not seen in an installed app yet.
-- Checks: fmt, clippy, 838 Rust tests, schemas without drift, 189 UI tests,
+- M1 done: plugins are checked side by side. Verified: e2e tests and, on a
+  Fedora 45 VM, reads after an apply and after an undo that answered with old
+  findings before and new ones after; three full checks gave the same findings
+  as one plugin at a time. A read after a change still waits its 10 s while a
+  slow check runs.
+- M2 done: the app names the plugins a run could not check; `ibexctl check`
+  exits 1 again in that case (an unreleased regression found by f10).
+- M3 done: scans from the app (antimalware, rootkit, OpenSCAP, open ports),
+  started detached so the apply returns at once; the plugin says a scan is
+  running, a second scan is refused, an undo stops it, and a scan that names
+  no folder or profile keeps the chosen ones. Verified in the app on Fedora
+  (KDE) and by real scans through the command line on Fedora, Ubuntu and
+  EndeavourOS (nmap, rkhunter, ClamAV and YARA, each where installed).
+  Two defects found and fixed on the way: net.exposure could not read its
+  results (missing capability, broken since 0.7.0), and a scan that renamed
+  the unit of a schedule silently changed the scheduled setup.
+- Found while verifying the scans: with SELinux enforcing and the packaged
+  module, systemd could not open a scan's report and the units still ended
+  successfully, so the scans never ran (broken since 0.7.0). Fixed with policy
+  rules for systemd, nmap's and ClamAV's domains, and a new f10 scenario that
+  runs all four scans on the packaged system and requires the reports. A
+  scenario that fails only where it must is still pending: two runs ended with
+  the guest resetting on its own.
+- The unexplained guest resets now have a kernel trace: a page fault and panic
+  in the microcode code path (`ucode_cpu_info`) of the idle CPU, 316 s after
+  boot, in the Fedora 45 guest under QEMU/KVM on the host's AMD. Nothing
+  IbexWall related; investigation and possibly a kernel bug report pending
+  (`~/.cache/ibexwall/vm/work-1795823627-1655316/serial.log`).
+- Compatibility tested by hand on 2026-11-27 and documented in the public docs
+  (five languages): the agent starts by itself at login on Fedora, Ubuntu and
+  EndeavourOS (KDE) and Debian (GNOME); the core package works on openSUSE
+  Leap 16.1 (desktop pending: the WebKitGTK dependency has another name
+  there); on Calculate Linux the binaries run but there is no systemd;
+  Flatcar has no GUI or package manager.
+- Checks: fmt, clippy, 849 Rust tests, schemas without drift, 194 UI tests,
   22 e2e, UI check, lint and locales.
-- `f10` on 2026-11-27: green on Debian, all scenarios, after fixing the two
-  causes of a first red run (`ibexctl check` exiting 0 on a failed plugin,
-  from the unreleased timeout change; the autostart entry left behind by a deb
-  removal). Not verified on Fedora: two runs ended with the guest resetting by
-  itself, no panic on the console, the second one before any IbexWall package
-  was installed. Seven VirtualBox VMs were running on the host.
-- Next: M3, scans from the app. Noticed for it: the Tauri `runChecks` ignores
-  the plugin argument, so "check again" on the DNS screen runs every check.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no
   firewall manager, NetworkManager without resolved): signed packages install,
   no AppArmor denial seen, the five first-run steps work, the GNOME password

@@ -821,9 +821,8 @@ async fn restore_point_action(
             if let (false, Some(points)) = (json, value["points"].as_array()) {
                 for p in points {
                     println!(
-                        "{}   after {}",
-                        p["name"].as_str().unwrap_or("?"),
-                        p["tx"].as_str().unwrap_or("(nothing applied yet)")
+                        "{}   (undoes every change committed after it)",
+                        p["name"].as_str().unwrap_or("?")
                     );
                 }
                 if points.is_empty() {

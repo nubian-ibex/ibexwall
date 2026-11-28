@@ -179,7 +179,7 @@ history-title = History
 history-rp-title = Restore points
 history-rp-body = A marker you can go back to: everything IbexWall changed after it is undone, newest first.
 history-rp-go = Go back
-history-rp-after = after
+history-rp-after = undoes the changes made after it
 history-rp-plan = About to be undone
 history-rp-plan-count =
     { $count ->
@@ -557,7 +557,7 @@ hardening-area-network = Network
 hardening-status-applied = In place
 hardening-applied-summary = { $count } already in place
 hardening-status-open = Not applied
-hardening-status-unknown = Cannot tell
+hardening-status-unknown = Not applicable here
 hardening-risk-low = Low risk
 hardening-risk-medium = Can affect some programs
 hardening-risk-high = Can break things

@@ -21,12 +21,16 @@
   let loaded = $state(false);
   let ticked = $state<string[]>([]);
   let initial = false;
+  /** What was in place when the screen opened: only those fold away, so
+   * applying something now does not reshuffle the list under the person. */
+  let foldFrom = $state<Map<string, Status>>(new Map());
 
   async function load() {
     const findings = await app.transport.listFindings('system.hardening').catch(() => []);
     statuses = statusOf(findings);
     loaded = true;
     if (!initial) {
+      foldFrom = new Map(statuses);
       // Only what is safe and still missing starts ticked.
       ticked = CATALOG.items
         .filter((i) => i.recommended && statuses.get(i.id) === 'open')
@@ -42,9 +46,7 @@
   const text = (value: { en: string } & Record<string, string>) => value[i18n.locale] ?? value.en;
   const chosen = $derived(CATALOG.items.filter((i) => ticked.includes(i.id)));
   const applied = $derived([...statuses.values()].filter((s) => s === 'applied').length);
-  /** What is already in place: one collapsible section, so the screen shows
-   * the work there is left to do. */
-  const appliedItems = $derived(CATALOG.items.filter((i) => statuses.get(i.id) === 'applied'));
+  const appliedItems = $derived(CATALOG.items.filter((i) => foldFrom.get(i.id) === 'applied'));
 
   function toggle(item: Item, on: boolean) {
     const rest = ticked.filter((id) => id !== item.id);
@@ -89,7 +91,7 @@
 {/if}
 
 {#each AREAS as area (area)}
-  {@const items = CATALOG.items.filter((i) => i.area === area && statuses.get(i.id) !== 'applied')}
+  {@const items = CATALOG.items.filter((i) => i.area === area && foldFrom.get(i.id) !== 'applied')}
   {#if items.length > 0}
     <section class="area" aria-labelledby={`area-${area}`}>
       <h2 id={`area-${area}`}>{t(`hardening-area-${area}`)}</h2>
@@ -97,15 +99,21 @@
         {#each items as item (item.id)}
           {@const status = statuses.get(item.id) ?? 'unknown'}
           {@const link = docsUrl(item.doc)}
-          <li class="item">
-            <label class="tick">
-              <input
-                type="checkbox"
-                checked={ticked.includes(item.id)}
-                onchange={(e) => toggle(item, e.currentTarget.checked)}
-              />
-              <span class="title">{text(item.title)}</span>
-            </label>
+          <li class="item" class:done={status === 'applied'}>
+            {#if status === 'applied' || status === 'unknown'}
+              <!-- Nothing to tick: it is in place, or this machine cannot
+                   apply it at all. -->
+              <span class="tick"><span class="title">{text(item.title)}</span></span>
+            {:else}
+              <label class="tick">
+                <input
+                  type="checkbox"
+                  checked={ticked.includes(item.id)}
+                  onchange={(e) => toggle(item, e.currentTarget.checked)}
+                />
+                <span class="title">{text(item.title)}</span>
+              </label>
+            {/if}
             <span class="badges">
               <span class={`badge status-${status}`}>{t(`hardening-status-${status}`)}</span>
               <span class={`badge risk-${item.risk}`}>{t(`hardening-risk-${item.risk}`)}</span>

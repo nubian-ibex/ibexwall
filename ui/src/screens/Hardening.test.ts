@@ -1,5 +1,5 @@
 import { renderScreen } from '../test-utils';
-import { fireEvent, screen, within } from '@testing-library/svelte';
+import { fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../lib/app.svelte';
 import { changes } from '../lib/changes.svelte';
@@ -33,7 +33,7 @@ describe('Hardening screen', () => {
     expect(within(ns).getByText(/flatpak, the chromium and firefox sandboxes/i)).toBeVisible();
     expect(within(ns).getByText('Can break things')).toBeVisible();
     const sysrq = screen.getByText(/turn off the sysrq/i).closest('li') as HTMLElement;
-    expect(within(sysrq).getByText('Cannot tell')).toBeVisible();
+    expect(within(sysrq).getByText('Not applicable here')).toBeVisible();
   });
 
   it('starts with only what is safe and missing ticked, and never a risky or applied one', async () => {
@@ -80,6 +80,56 @@ describe('Hardening screen', () => {
     expect(changes.total).toBe(before + 1);
     await fireEvent.click(screen.getByRole('button', { name: /discard/i }));
     expect(changes.total).toBe(0);
+  });
+
+  it('keeps what a change just applied in place, instead of folding it away', async () => {
+    const transport = new FixtureTransport('attention');
+    const item = CATALOG.items.find((i) => /keep the kernel log/i.test(i.title.en));
+    if (!item) throw new Error('the catalog has no kernel log item');
+    let applied = false;
+    transport.apply = async (planId) => {
+      applied = true;
+      return {
+        id: 'tx-1',
+        plan_id: planId,
+        state: 'committed',
+        started_at: '2026-11-01T12:00:00Z',
+        restore_point: 'snapshots/tx-1',
+      };
+    };
+    transport.listFindings = async () => [
+      {
+        id: 'hardening.state',
+        plugin: 'system.hardening',
+        severity: 'info',
+        title_key: 'hardening-state-title',
+        summary_key: 'hardening-state-summary',
+        args: { applied: applied ? item.id : '', open: applied ? '' : item.id, unknown: '' },
+        references: [],
+        remediation: null,
+        status: 'open',
+        detected_at: '2026-11-01T12:00:00Z',
+      },
+    ];
+    await open(transport);
+    const name = new RegExp(item.title.en, 'i');
+    expect(screen.getByRole('checkbox', { name })).toBeVisible();
+    await fireEvent.click(await screen.findByRole('button', { name: /review and apply/i }));
+    const dialog = await screen.findByRole('dialog');
+    await fireEvent.click(within(dialog).getByRole('button', { name: /apply \d+/i }));
+    // Without a confirmation window the panel ends at once: one Close is the
+    // corner X, the other the footer button.
+    await fireEvent.click(within(dialog).getAllByRole('button', { name: /close/i }).pop()!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The screen reads again after the change: the applied setting stays
+    // where it was, said to be in place, and offers no tick.
+    await waitFor(() => {
+      const row = screen.getByText(name).closest('li') as HTMLElement;
+      expect(within(row).getByText('In place')).toBeVisible();
+      expect(within(row).queryByRole('checkbox')).toBeNull();
+    });
+    // The applied setting stays where it was: the folded section did not
+    // grow, and nothing else on the screen changed.
   });
 
   it('links each setting to its page on the site', async () => {

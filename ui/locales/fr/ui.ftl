@@ -179,7 +179,7 @@ history-title = Historique
 history-rp-title = Points de restauration
 history-rp-body = Un repère vers lequel revenir : tout ce qu’IbexWall a modifié ensuite est annulé, du plus récent au plus ancien.
 history-rp-go = Revenir
-history-rp-after = après
+history-rp-after = annule les modifications faites après
 history-rp-plan = Sur le point d’être annulé
 history-rp-plan-count =
     { $count ->
@@ -557,7 +557,7 @@ hardening-area-network = Réseau
 hardening-status-applied = En place
 hardening-applied-summary = { $count } déjà en place
 hardening-status-open = Non appliqué
-hardening-status-unknown = Indéterminé
+hardening-status-unknown = Ne s'applique pas ici
 hardening-risk-low = Risque faible
 hardening-risk-medium = Peut affecter certains programmes
 hardening-risk-high = Peut casser des choses

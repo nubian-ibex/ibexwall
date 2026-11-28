@@ -85,6 +85,6 @@ mod tests {
             }
             parsed += 1;
         }
-        assert_eq!(parsed, 6, "the six first-release profiles");
+        assert_eq!(parsed, 10, "the ten shipped profiles");
     }
 }

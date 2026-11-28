@@ -47,15 +47,18 @@ commits)
   signatures; the dev key signs, so a maintainer re-signs before publishing).
   Publishing, the package repositories (COPR/AUR) and the push remain
   maintainer actions.
-- The acceptance matrix on the release candidate: `f10` passed on Fedora,
-  Debian, Arch, Ubuntu 26.04 and Ubuntu 24.04; `desktop` passed on Fedora,
-  Arch and Ubuntu 24.04. Debian and Ubuntu 26.04 desktop failed in the first
-  round with a guest kernel panic 160 s after boot (`#DF stack guard page`,
-  Debian 6.12.118) while the host was swapping; both passed on the rerun.
-  The f10 first-round failures (u2/r1/r2 on three distros, exit 255/1 with
-  the suite's first half green) were the same host starvation and cleared on
-  the rerun. The 0.7.0 release matrix also ran snapshots/firewall-on/f5/
-  audit/f3/dns-nm; those phases were not re-run in this round.
+- The acceptance matrix on the final commits: `f10` and `desktop` green on
+  all five distros, and the extra phases the 0.7.0 matrix ran are green
+  again: `f3` on Fedora, Debian and Arch, `f5` and `firewall-on` on
+  Fedora and Debian, `audit` on Fedora, Debian and Arch, `snapshots` on Fedora, Debian and Arch, and `dns-nm` on
+  Fedora and Arch. Three first-round failures were environmental and passed
+  on the rerun: an arch desktop flake at the first interactive prompt, an
+  ssh race during the failsafe reboot in `f3` on arch, and the DNS latency
+  budget on Fedora (wide-area tail noise; inside budget on the rerun). One
+  was real: the audit scenario pulled its container image from a registry
+  inside the guest and the pull could not complete there twice on Debian
+  (the host reaches the registry fine); the harness now ships a saved image
+  and the scenario stops depending on the network.
 - The compliance round completed: the four new profiles (BSI IT-Grundschutz,
   ANSSI BP-028, GDPR art. 32, NSA/CISA) written from official sources and
   validated by the profiles' script, by the app's tests and on the real VMs
@@ -64,6 +67,20 @@ commits)
   GUI; ssh only as `core@`). The attest/exception path is covered by the
   e2e test; the same flow on a real VM could not be finished because the
   target VMs went down (see below).
+- The audit phase, run on arch for the first time, found a real defect:
+  arch ships systemd's userdb bridge as `AuthorizedKeysCommand`, which the
+  ssh plugin treated as proof of a usable key, so password sign-in could be
+  turned off with none and lock new logins out (A-03). The plugin now
+  treats a configured command as unproven (its output cannot be read); the
+  person who checked says so with `confirm_keys`, as where AppArmor hides
+  `~/.ssh`. Verified by a new unit test and the audit phase.
+- The same phase exposed two harness defects, fixed: the Debian image's
+  package lists can be stale or absent (docker.io was never installed and
+  the failure surfaced two scenarios later, silently; apt updates first
+  now), and Debian's updated docker.io split the client into `docker-cli`,
+  so the container scenario had a daemon and no client. The scenario also
+  loads its container image from a file the harness ships, instead of
+  pulling from a registry inside the guest.
 - The websites are deployed: ibexwall.com gained the product-first pass
   (sticky glass chrome, hero chips and wash, a real-screens strip), article
   reading time, topics and related guides, the two-editions section,

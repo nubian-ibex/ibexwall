@@ -89,6 +89,12 @@ impl Monitor {
         let _ = self.outbound.send(line);
     }
 
+    /// The policy line the monitor unit is enforcing now: tests read it,
+    /// the unit gets it on the watch channel.
+    pub fn policy_line(&self) -> String {
+        self.policy.borrow().clone()
+    }
+
     /// The domain the resolver last answered with this address.
     pub(crate) fn lookup_domain(&self, ip: IpAddr, now: i64) -> Option<String> {
         self.correlator
@@ -117,7 +123,12 @@ impl Monitor {
         })?;
         let wants_ask = policy.default == "ask" || policy.rules.iter().any(|r| r.verdict == "ask");
         let line = serde_json::to_string(&serde_json::json!({ "policy": policy }))?;
-        self.policy.send_replace(line);
+        // The unit's every connection already carries the line; a new app
+        // that changes nothing must not push another one (the tests read
+        // one line per push, and the unit has nothing to do with it).
+        if self.policy.borrow().as_str() != line {
+            self.policy.send_replace(line);
+        }
         self.reconcile_ask_chains(core, wants_ask);
         Ok(())
     }
@@ -233,8 +244,18 @@ impl Monitor {
             transaction.commit()?;
             Ok::<_, anyhow::Error>(all)
         })?;
+        // A first connection can make a stored mode active: the policy was
+        // built before the app was ever seen, so its rule was not there.
+        let first_connection = recorded
+            .iter()
+            .any(|(_, alert)| matches!(alert, ibexwall_apps::Alert::FirstConnection { .. }));
         for (observation, alert) in recorded {
             self.raise(core, observation, alert, now);
+        }
+        if first_connection {
+            if let Err(error) = self.refresh_policy(core) {
+                tracing::error!(%error, "rebuilding the app policy failed");
+            }
         }
         Ok(())
     }

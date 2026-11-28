@@ -1621,6 +1621,35 @@ fn connection_line(dst: &str, kind: &str, id: &str, hash: &str) -> String {
     .to_string()
 }
 
+/// A mode set for an app the monitor has never seen becomes active at its
+/// first connection, without the person setting it again.
+#[tokio::test]
+async fn a_mode_set_before_the_app_is_seen_wakes_up_at_the_first_connection() {
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+
+    client
+        .call(
+            "com.ibexwall.Core.SetAppMode",
+            json!({ "app": "cli:/usr/bin/curl", "mode": "ask" }),
+        )
+        .await
+        .unwrap();
+    // Nothing to enforce yet: the app is not on the machine.
+    assert!(!core.monitor.policy_line().contains(r#""verdict":"ask""#));
+
+    core.monitor
+        .ingest_line(
+            &core,
+            &connection_line("93.184.216.34", "cli", "", &"aa".repeat(32)),
+            1_000_000,
+        )
+        .unwrap();
+
+    let line = core.monitor.policy_line();
+    assert!(line.contains(r#""verdict":"ask""#), "{line}");
+}
+
 #[tokio::test]
 async fn monitor_rolls_up_connections_correlates_domains_and_alerts() {
     if plugin_binary().is_none() {

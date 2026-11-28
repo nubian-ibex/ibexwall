@@ -440,6 +440,48 @@ fi
 echo "METRIC: the scans ran on the packaged system and their reports were read"
 "#;
 
+/// The compliance profiles against the packaged plugins: a check that a
+/// profile names and no plugin reports leaves its controls "not assessed" on
+/// every machine, and nothing else fails when that happens.
+const COMPLIANCE: &str = r#"
+set -e
+for p in $(sudo ibexctl plugins list --json | python3 -c 'import json,sys;d=json.JSONDecoder().raw_decode(sys.stdin.read())[0];print(*(p["id"] for p in (d["plugins"] if isinstance(d,dict) else d)))'); do
+  sudo ibexctl plugins enable $p >/dev/null 2>&1 || true
+done
+sudo ibexctl check --json >/dev/null 2>&1 || true
+sudo python3 - <<'PYEOF'
+import glob, json, re, socket
+s = socket.socket(socket.AF_UNIX)
+s.connect("/run/ibexwall/core.sock")
+s.sendall(json.dumps({"method": "com.ibexwall.Core.GetPosture", "parameters": {}}).encode() + b"\0")
+buf = b""
+while not buf.endswith(b"\0"):
+    chunk = s.recv(65536)
+    assert chunk, "the daemon hung up"
+    buf += chunk
+results = {r["id"] for r in json.loads(buf[:-1])["parameters"]["posture"]["results"]}
+named = set()
+for path in glob.glob("/usr/lib/ibexwall/profiles/*.yaml"):
+    for line in open(path, encoding="utf-8"):
+        found = re.match(r"\s*- ([a-z_]+\.[a-z0-9_]+)\s*$", line)
+        if found:
+            named.add(found.group(1))
+assert len(named) > 30, "FEW CHECKS NAMED: %s" % sorted(named)
+# AIDE's own word or nothing: it is reported once someone has set AIDE up.
+missing = named - results - {"integrity.aide"}
+assert not missing, "NAMED BY A PROFILE, NEVER REPORTED: %s" % sorted(missing)
+print("METRIC: the", len(named), "checks the profiles name are all reported")
+PYEOF
+# A person's answers reach the report.
+sudo ibexctl compliance attest lgpd.incident-record --owner s4 --statement "kept in the log" --expires 2099-01-01
+sudo ibexctl compliance show LGPD | grep -q '\[compliant\] lgpd.incident-record' || { echo "THE ATTESTATION DID NOT COUNT"; sudo ibexctl compliance show LGPD; exit 1; }
+sudo ibexctl compliance exception baseline.usb --owner s4 --reason "no guard here" --expires 2099-01-01
+sudo ibexctl compliance show "IbexWall Baseline" | grep -q '\[excepted\] baseline.usb' || { echo "THE EXCEPTION IS NOT SHOWN"; sudo ibexctl compliance show "IbexWall Baseline"; exit 1; }
+sudo ibexctl audit verify >/dev/null || { echo "THE AUDIT CHAIN DOES NOT VERIFY"; exit 1; }
+sudo ibexctl compliance show "IbexWall Baseline" | sed -n '2p;/not_assessed\]/p' | sed 's/^/METRIC: baseline: /'
+echo "METRIC: an attestation and an exception recorded from the command line show in the reports"
+"#;
+
 /// Upgrade: a higher version over the installed one; the changes made, the
 /// history and the firewall survive, and the daemon runs the new files.
 const UPGRADE: &str = r#"
@@ -573,6 +615,10 @@ pub fn run(vm: &Vm, workspace: &Path, install: &str) -> Result<()> {
         SMOKE
     );
     scenario!("s3 the scans run on the installed packages", SCANS);
+    scenario!(
+        "s4 every check the profiles name is reported, and a person's answers count",
+        COMPLIANCE
+    );
     scenario!(
         "a1 the AppArmor profiles load and the workload draws no event",
         APPARMOR

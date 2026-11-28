@@ -3,12 +3,55 @@
 
 # STATUS
 
-Last updated: 2026-11-27 (0.7.0 published, 0.8 in progress)
+Last updated: 2026-11-28 (0.8.0 release candidate on `v0.8.0-dev`)
 
 ## Current phase
 
-**Now: 0.8** on branch `v0.8.0-dev`, plan approved in
-`docs/plans/v0.8-checks-and-scans.md`. On `main` after 0.7.0 and unreleased:
+**Now: 0.8.0 release candidate** on branch `v0.8.0-dev`, plan approved in
+`docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):
+
+- The release work is done and verified: version bumped to 0.8.0 (workspace,
+  MCP, plugins, Tauri, UI), CHANGELOG dated 2026-11-28, and the release
+  artifacts built and verified locally (`cargo xtask release --version
+  0.8.0`: the core tar.gz with SBOM and provenance, checksums and
+  signatures; the dev key signs, so a maintainer re-signs before publishing).
+  Publishing, the package repositories (COPR/AUR) and the push remain
+  maintainer actions.
+- The acceptance matrix on the release candidate: `f10` passed on Fedora,
+  Debian, Arch, Ubuntu 26.04 and Ubuntu 24.04; `desktop` passed on Fedora,
+  Arch and Ubuntu 24.04. Debian and Ubuntu 26.04 desktop failed in the first
+  round with a guest kernel panic 160 s after boot (`#DF stack guard page`,
+  Debian 6.12.118) while the host was swapping; both passed on the rerun.
+  The f10 first-round failures (u2/r1/r2 on three distros, exit 255/1 with
+  the suite's first half green) were the same host starvation and cleared on
+  the rerun. The 0.7.0 release matrix also ran snapshots/firewall-on/f5/
+  audit/f3/dns-nm; those phases were not re-run in this round.
+- The compliance round completed: the four new profiles (BSI IT-Grundschutz,
+  ANSSI BP-028, GDPR art. 32, NSA/CISA) written from official sources and
+  validated by the profiles' script, by the app's tests and on the real VMs
+  (openSUSE, Kubuntu, EndeavourOS, Fedora: 10 profiles listed and
+  evaluated). Flatcar re-validated as documented (no rpm/dpkg/pacman, no
+  GUI; ssh only as `core@`). The attest/exception path is covered by the
+  e2e test; the same flow on a real VM could not be finished because the
+  target VMs went down (see below).
+- The websites are deployed: ibexwall.com gained the product-first pass
+  (sticky glass chrome, hero chips and wash, a real-screens strip), article
+  reading time, topics and related guides, the two-editions section,
+  Amivuln, and the ten compliance pages; docs.ibexwall.com gained the four
+  frameworks, the attest CLI and the corrected ANSSI sentence, five
+  languages. Both verified over HTTP after deploy.
+- Host and VM state, for the next session: the host ran out of memory and
+  swap during the matrix (8 VirtualBox VMs plus QEMU), which broke guest
+  I/O (journal, /usr/bin reads) and sshd on several VirtualBox machines.
+  After `poweroff`/`startvm`, Fedora, Kubuntu and openSUSE now wait at their
+  LUKS/GRUB passphrase (never recorded here; the machines had not rebooted
+  since their original boot). Debian 13 and Argent ignore `controlvm reset`
+  (guest wedged in D-state); EndeavourOS closes the ssh handshake; Flatcar
+  is up. Kubuntu's disk also asks its LUKS passphrase. The maintainer needs
+  to unlock or restart these.
+- The 0.7.0-era notes below stand for context.
+
+On `main` after 0.7.0 and unreleased:
 folded sections and plugin state dots in the app, the missing exposed-ports
 name, and checks that go on when one plugin is slow.
 
@@ -81,10 +124,6 @@ name, and checks that go on when one plugin is slow.
   the two organizational ones moved to the frameworks that carry
   attestations, so it can reach 100%. `ibexctl compliance attest/exception`
   record the person's answer (root; the varlink methods had no caller).
-- New profiles proposed, waiting for the mapping work with citations: BSI
-  IT-Grundschutz (DE), ANSSI BP-028 GNU/Linux (FR), GDPR art. 32 (EU), and
-  NSA/CISA guidance. The site gained the two-editions section and Amivuln,
-  articles gained reading time, topics and related guides.
 - Checks: fmt, clippy, 853 Rust tests, schemas without drift, 195 UI tests,
   22 e2e, UI check, lint and locales.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no

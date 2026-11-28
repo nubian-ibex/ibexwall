@@ -37,6 +37,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   restart, instead of leaving it looking not applied.
 - Ask mode wakes up for an app on its first connection: a mode set for an app
   the monitor had never seen stayed inert, and nothing said so.
+- Apps and network: when the monitor runs limited (Debian and Ubuntu keep the
+  kernel from recording program starts), the screen says that per-program Ask
+  and Block cannot act, instead of applying a rule that does nothing.
 - Packaging: the desktop bundle is rebuilt when the interface sources are
   newer than it, so a package cannot carry screens older than its code.
 - The vulnerability check works under AppArmor: apt could not write its own

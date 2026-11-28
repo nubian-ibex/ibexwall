@@ -301,6 +301,7 @@ apps-mode-failed = Impossible de changer le mode. Réessayez.
 apps-mode-group = Mode réseau pour { $app }
 apps-monitor-running = Le moniteur de connexions fonctionne.
 apps-monitor-limited = Le moniteur de connexions fonctionne avec une limite : { $reason }
+apps-monitor-limited-body = Avec cette limite, les règles par programme (Demander, Bloquer) ne peuvent pas agir sur ses connexions : elles restent en Surveiller. Continuent de fonctionner : la liste, les totaux et les règles par cgroup, comme celles de Flatpak. La limite vient d'un réglage du système lui-même ; voyez le guide de dépannage.
 apps-monitor-off = Le moniteur de connexions est désactivé : { $reason }
 apps-monitor-off-body = Les applications et les destinations apparaissent ici une fois qu'il fonctionne. Rien n'est bloqué tant qu'il est désactivé.
 apps-monitor-turn-on = Activer le moniteur de connexions

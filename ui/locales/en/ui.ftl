@@ -301,6 +301,7 @@ apps-mode-failed = Could not change the mode. Try again.
 apps-mode-group = Network mode for { $app }
 apps-monitor-running = The connection monitor is running.
 apps-monitor-limited = The connection monitor is running with a limit: { $reason }
+apps-monitor-limited-body = With this limit, rules for a program by name (Ask, Block) cannot act on its connections: they stay on Monitor. What still works: the list, the totals and rules matched by cgroup, such as Flatpak. The limit comes from the system's own kernel setting; see the troubleshooting guide.
 apps-monitor-off = The connection monitor is off: { $reason }
 apps-monitor-off-body = Apps and destinations appear here once it is running. Nothing is blocked while it is off.
 apps-monitor-turn-on = Turn on the connection monitor

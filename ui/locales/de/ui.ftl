@@ -301,6 +301,7 @@ apps-mode-failed = Der Modus konnte nicht geändert werden. Versuchen Sie es ern
 apps-mode-group = Netzwerkmodus für { $app }
 apps-monitor-running = Der Verbindungsmonitor läuft.
 apps-monitor-limited = Der Verbindungsmonitor läuft mit einer Einschränkung: { $reason }
+apps-monitor-limited-body = Mit dieser Einschränkung können Regeln für ein Programm (Fragen, Blockieren) auf seine Verbindungen nicht wirken: sie bleiben auf Überwachen. Weiterhin funktioniert: die Liste, die Summen und Regeln nach cgroup, etwa die von Flatpak. Die Einschränkung kommt aus einer Einstellung des Systems selbst; siehe den Leitfaden zur Fehlersuche.
 apps-monitor-off = Der Verbindungsmonitor ist aus: { $reason }
 apps-monitor-off-body = Apps und Ziele erscheinen hier, sobald er läuft. Solange er aus ist, wird nichts blockiert.
 apps-monitor-turn-on = Verbindungsmonitor einschalten

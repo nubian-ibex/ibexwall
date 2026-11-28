@@ -301,6 +301,7 @@ apps-mode-failed = Não foi possível mudar o modo. Tente de novo.
 apps-mode-group = Modo de rede de { $app }
 apps-monitor-running = O monitor de conexões está em execução.
 apps-monitor-limited = O monitor de conexões está em execução, com uma limitação: { $reason }
+apps-monitor-limited-body = Com esse limite, regras por programa (Perguntar, Bloquear) não podem atuar nas conexões dele: ficam em Monitorar. Continuam funcionando: a lista, os totais e as regras por cgroup, como as do Flatpak. O limite vem de uma configuração do próprio sistema; veja o guia de problemas.
 apps-monitor-off = O monitor de conexões está desligado: { $reason }
 apps-monitor-off-body = Os apps e destinos aparecem aqui quando ele estiver em execução. Nada é bloqueado enquanto ele estiver desligado.
 apps-monitor-turn-on = Ligar o monitor de conexões

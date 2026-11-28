@@ -196,7 +196,8 @@
     </section>
   {:else if monitor?.reason}
     <section class="notice" role="status">
-      {t('apps-monitor-limited', { reason: monitor.reason })}
+      <strong>{t('apps-monitor-limited', { reason: monitor.reason })}</strong>
+      <span>{t('apps-monitor-limited-body')}</span>
     </section>
   {/if}
 

@@ -33,6 +33,8 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 - The session agent reconnects on its own after the daemon restarts or
   crashes. It used to exit and hit the restart limit, leaving the session
   without notifications until the next login.
+- The Hardening screen says when the /tmp setting takes effect at the next
+  restart, instead of leaving it looking not applied.
 - The vulnerability check works under AppArmor: apt could not write its own
   signature checks in /tmp, so its findings never appeared on Debian and
   Ubuntu.

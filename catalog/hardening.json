@@ -1403,11 +1403,11 @@
         "de": "Keine Programme aus /tmp ausführen"
       },
       "summary": {
-        "en": "Malware and exploits often drop a program into /tmp and run it. This stops anything from running there.",
-        "pt-BR": "Malwares e explorações costumam deixar um programa em /tmp e executá-lo. Isto impede que algo rode ali.",
-        "es": "El malware y los exploits suelen dejar un programa en /tmp y ejecutarlo. Esto impide que se ejecute nada allí.",
-        "fr": "Les malwares et les exploits déposent souvent un programme dans /tmp et l'exécutent. Ce réglage empêche toute exécution à cet endroit.",
-        "de": "Schadsoftware und Exploits legen oft ein Programm in /tmp ab und führen es aus. Dies verhindert, dass dort etwas läuft."
+        "en": "Malware and exploits often drop a program into /tmp and run it. This stops anything from running there. This applies at the next restart.",
+        "pt-BR": "Malwares e explorações costumam deixar um programa em /tmp e executá-lo. Isto impede que algo rode ali. Isto vale a partir da próxima reinicialização.",
+        "es": "El malware y los exploits suelen dejar un programa en /tmp y ejecutarlo. Esto impide que se ejecute nada allí. Esto se aplica en el próximo reinicio.",
+        "fr": "Les malwares et les exploits déposent souvent un programme dans /tmp et l'exécutent. Ce réglage empêche toute exécution à cet endroit. Ceci s'applique au prochain redémarrage.",
+        "de": "Schadsoftware und Exploits legen oft ein Programm in /tmp ab und führen es aus. Dies verhindert, dass dort etwas läuft. Dies gilt ab dem nächsten Neustart."
       },
       "breaks": {
         "en": "Installers, build tools and some scripts that run from /tmp stop working.",

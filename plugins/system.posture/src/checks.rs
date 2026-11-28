@@ -124,7 +124,7 @@ fn mandatory_access_note(sandbox: &Sandbox, at: &str) -> Finding {
         .is_some_and(|c| c.lines().any(|l| l.trim() == "SELINUX=disabled"))
     {
         "selinux-disabled"
-    } else if apparmor.is_none() && sandbox.exists("/etc/apparmor.d") {
+    } else if apparmor.as_deref().map(str::trim) != Some("Y") && sandbox.exists("/etc/apparmor.d") {
         // Installed, but the kernel did not take it up: the boot parameter
         // decides, and that is the person's to change.
         args.insert(
@@ -729,6 +729,18 @@ mod tests {
         assert_eq!(note.summary_key, "detect-mac-apparmor-installed");
         assert!(note.args["enable"].contains("lsm="));
         let _ = std::fs::remove_dir_all(n7);
+        // The Arch kernel ships the parameter file with N when the LSM is
+        // not in lsm=: same answer.
+        let (n8, off) = tree(
+            &[
+                ("/sys/module/apparmor/parameters/enabled", b"N\n"),
+                ("/etc/apparmor.d/foo.profile", b""),
+            ],
+            "mac-off",
+        );
+        let note = mandatory_access_note(&off, "x");
+        assert_eq!(note.summary_key, "detect-mac-apparmor-installed");
+        let _ = std::fs::remove_dir_all(n8);
         assert!(
             !fedora.args.contains_key("patch"),
             "a boot setting is never changed for the person"

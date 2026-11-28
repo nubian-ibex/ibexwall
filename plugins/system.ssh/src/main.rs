@@ -358,12 +358,11 @@ fn evaluate_settings(
 
 /// Whether some account that can log in has at least one key in its
 /// authorized-keys file(s), honoring `AuthorizedKeysFile`. A configured
-/// `AuthorizedKeysCommand` counts as usable (its output cannot be read here).
+/// `AuthorizedKeysCommand` proves nothing: its output cannot be read here,
+/// and the one Arch ships by default (systemd's userdb bridge) serves
+/// nothing for ordinary accounts. Where neither the files nor the plugin
+/// can answer, the person who checked says so with confirm_keys.
 fn has_authorized_key(sandbox: &Sandbox, settings: &BTreeMap<String, String>) -> bool {
-    let command = value(settings, "authorizedkeyscommand", "none");
-    if !command.eq_ignore_ascii_case("none") && !command.is_empty() {
-        return true;
-    }
     let files = value(
         settings,
         "authorizedkeysfile",
@@ -863,5 +862,27 @@ mod tests {
         for r in [r1, r2, r3, r4] {
             std::fs::remove_dir_all(r).unwrap();
         }
+    }
+
+    /// A configured `AuthorizedKeysCommand` is not proof of a key: systemd's
+    /// userdb bridge is configured by default on Arch and serves nothing for
+    /// ordinary accounts, and the command's output cannot be read here. The
+    /// person who checked says so with confirm_keys, as where AppArmor hides
+    /// `~/.ssh`.
+    #[test]
+    fn a_configured_keys_command_alone_proves_nothing() {
+        let settings = BTreeMap::from([
+            (
+                "authorizedkeyscommand".into(),
+                "/usr/bin/userdbctl ssh-authorized-keys %u".into(),
+            ),
+            ("authorizedkeysuser".into(), "root".into()),
+        ]);
+        let (root, sandbox) = tree(&[(
+            "/etc/passwd",
+            "root:x:0:0::/root:/bin/bash\nibex:x:1000:1000::/home/ibex:/bin/bash\n",
+        )]);
+        assert!(!has_authorized_key(&sandbox, &settings));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

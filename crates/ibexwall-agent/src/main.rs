@@ -34,6 +34,26 @@ pub mod ibexwall_agent {
 
     async fn amain() -> Result<()> {
         init_tracing();
+
+        // The core restarts on every upgrade and on a crash; the session
+        // agent waits and reconnects instead of leaving the session deaf
+        // until the next login. A still-absent core is retried as well.
+        loop {
+            match session_watch().await {
+                Ok(()) => {
+                    tracing::warn!("the core closed the event stream; reconnecting");
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the session watch stopped; reconnecting");
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+    }
+
+    /// One connection: the inventory, the portal watch and the event stream
+    /// until the core goes away or errors.
+    async fn session_watch() -> Result<()> {
         let socket = names::core_socket();
         let mut client = ibexwall_varlink::Client::connect(&socket).await?;
 
@@ -68,8 +88,7 @@ pub mod ibexwall_agent {
                 });
             }
         }
-        // A core restart ends the stream; exit non-zero so the service
-        // manager restarts the agent instead of leaving it deaf.
+        // A core restart ends the stream; the caller reconnects.
         anyhow::bail!("the core closed the event stream")
     }
 

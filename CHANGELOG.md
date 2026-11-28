@@ -30,6 +30,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   or the eBPF compiler where the kernel ships it always on), and no longer
   folds away what a person applies while the screen is open.
 - A restore point reads "undoes the changes made after it", not "after".
+- The session agent reconnects on its own after the daemon restarts or
+  crashes. It used to exit and hit the restart limit, leaving the session
+  without notifications until the next login.
 - The vulnerability check works under AppArmor: apt could not write its own
   signature checks in /tmp, so its findings never appeared on Debian and
   Ubuntu.

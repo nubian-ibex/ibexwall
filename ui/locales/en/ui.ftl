@@ -613,7 +613,7 @@ settings-managed-open = Open the Organisation screen
 
 ## What is missing
 missing-title = What some protections need
-missing-body = These protections are on but need a program that is not installed. IbexWall installs nothing itself: copy a command and run it in a terminal, then check again.
+missing-body = These protections are on but need a program that is not installed. IbexWall installs nothing itself: copy a command and run it in a terminal. The card follows once the package database changes.
 missing-copy = Copy the command
 missing-copied = Copied
 

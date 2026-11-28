@@ -613,7 +613,7 @@ settings-managed-open = Bildschirm Verwaltung öffnen
 
 ## What is missing
 missing-title = Was einige Schutzfunktionen brauchen
-missing-body = Diese Schutzfunktionen sind eingeschaltet, brauchen aber ein Programm, das nicht installiert ist. IbexWall installiert selbst nichts: Kopieren Sie einen Befehl, führen Sie ihn in einem Terminal aus und prüfen Sie dann erneut.
+missing-body = Diese Schutzfunktionen sind an und brauchen ein Programm, das nicht installiert ist. IbexWall installiert nichts: kopieren Sie den Befehl und führen Sie ihn in einem Terminal aus. Die Karte folgt, sobald sich die Paketdatenbank ändert.
 missing-copy = Befehl kopieren
 missing-copied = Kopiert
 

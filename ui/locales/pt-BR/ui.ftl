@@ -613,7 +613,7 @@ settings-managed-open = Abrir a tela Organização
 
 ## What is missing
 missing-title = O que algumas proteções precisam
-missing-body = Estas proteções estão ligadas, mas precisam de um programa que não está instalado. O IbexWall não instala nada por conta própria: copie um comando e rode-o num terminal, depois verifique de novo.
+missing-body = Essas proteções estão ligadas e precisam de um programa que não está instalado. O IbexWall não instala nada: copie o comando e execute-o num terminal. O cartão acompanha quando o banco de dados de pacotes muda.
 missing-copy = Copiar o comando
 missing-copied = Copiado
 

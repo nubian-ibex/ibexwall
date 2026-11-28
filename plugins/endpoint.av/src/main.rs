@@ -368,11 +368,13 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             None,
             detected_at,
         ));
-        results.push(CheckResult {
-            id: "av.scanner".into(),
-            severity: Severity::Medium,
-            outcome: CheckOutcome::NotAssessed,
-        });
+        for id in ["av.scanner", "av.signatures"] {
+            results.push(CheckResult {
+                id: id.into(),
+                severity: Severity::Medium,
+                outcome: CheckOutcome::NotAssessed,
+            });
+        }
         return CheckReport { results, findings };
     }
     results.push(CheckResult {
@@ -406,12 +408,18 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             "av-nosignatures-summary",
             BTreeMap::new(),
         ));
-        results.push(CheckResult {
-            id: "av.signatures".into(),
-            severity: Severity::Medium,
-            outcome: CheckOutcome::Fail,
-        });
     }
+    // YARA brings its own rules: only ClamAV has a signature database.
+    let signatures = match clam {
+        false => CheckOutcome::NotAssessed,
+        true if has_signatures(sandbox) => CheckOutcome::Pass,
+        true => CheckOutcome::Fail,
+    };
+    results.push(CheckResult {
+        id: "av.signatures".into(),
+        severity: Severity::Medium,
+        outcome: signatures,
+    });
 
     let logs: Vec<String> = [CLAM_LOG, YARA_LOG]
         .iter()
@@ -770,5 +778,28 @@ mod tests {
         for r in [r1, r2] {
             std::fs::remove_dir_all(r).unwrap();
         }
+    }
+
+    /// The compliance profiles name both checks, so every machine gets an
+    /// answer for each, and signatures that are there count.
+    #[test]
+    fn the_scanner_and_signature_checks_are_always_reported() {
+        let outcomes = |files: &[(&str, &str)]| {
+            let (root, sandbox) = tree(files);
+            let report = evaluate(&sandbox, "t");
+            std::fs::remove_dir_all(root).unwrap();
+            ["av.scanner", "av.signatures"].map(|id| {
+                let found: Vec<_> = report.results.iter().filter(|r| r.id == id).collect();
+                assert_eq!(found.len(), 1, "{id} with {files:?}");
+                found[0].outcome
+            })
+        };
+        let db = ("/var/lib/clamav/daily.cvd", "");
+        use CheckOutcome::{Fail, NotAssessed, Pass};
+        assert_eq!(outcomes(&[(CLAMSCAN, ""), db]), [Pass, Pass]);
+        assert_eq!(outcomes(&[(CLAMSCAN, "")]), [Pass, Fail]);
+        // YARA brings its own rules: no signature database to judge.
+        assert_eq!(outcomes(&[(YARA, "")]), [Pass, NotAssessed]);
+        assert_eq!(outcomes(&[]), [NotAssessed, NotAssessed]);
     }
 }

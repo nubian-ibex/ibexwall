@@ -1,58 +1,41 @@
 # SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# ANSSI-BP-028 v2.0, "Recommandations de sécurité relatives à un système
-# GNU/Linux" (October 2022), the guide for a hardened GNU/Linux system.
-# Open Licence 2.0, so the recommendation numbers (R1..R80) are cited
-# directly. Only the R-numbers this profile names were taken from the guide
-# itself; the titles are our own wording.
+# ANSSI-BP-028 v2.0, "Recommandations de configuration d'un système
+# GNU/Linux" (3 October 2022), published under the Licence Ouverte 2.0.
+# Recommendation numbers are cited; the titles are our own wording. The guide
+# grades each recommendation from minimal to high, and a check usually covers
+# a part of a recommendation, never all of it.
 
 framework: "ANSSI BP-028"
 version: "v2.0 (2022)"
 
 controls:
-  - control_id: "anssi.accounts"
-    title: "Unused and empty-password accounts are disabled"
+  - control_id: "anssi.boot"
+    title: "UEFI Secure Boot is active"
     kind: automated
     checks:
-      - accounts.empty_passwords
-      - accounts.inactive
+      - posture.secure_boot
     references:
-      - id: "R30"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R3"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
-  - control_id: "anssi.passwords"
-    title: "Passwords are strong and governed"
+  - control_id: "anssi.kernel"
+    title: "Kernel, Yama and filesystem settings are hardened"
     kind: automated
     checks:
-      - accounts.password_max_age
-      - accounts.lockout
+      - sysctl.hardening
+      - hardening.state
     references:
-      - id: "R31"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R9"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
-
-  - control_id: "anssi.session-lock"
-    title: "Local sessions lock after inactivity"
-    kind: automated
-    checks:
-      - session_lock.automatic
-    references:
-      - id: "R32"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R11"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
-
-  - control_id: "anssi.administration"
-    title: "Administrative actions are attributable and root stays out of daily use"
-    kind: automated
-    checks:
-      - accounts.sudo_logging
-      - posture.sudo_nopasswd
-      - accounts.uid0
-    references:
-      - id: "R33"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R14"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
   - control_id: "anssi.partitioning"
@@ -63,59 +46,128 @@ controls:
       - mounts.shm
     references:
       - id: "R28"
-        url: "https://cyber.gouv.fr/guide-linux"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
-  - control_id: "anssi.boot"
-    title: "The boot chain is protected"
+  - control_id: "anssi.accounts"
+    title: "Unused accounts are disabled"
     kind: automated
     checks:
-      - posture.secure_boot
-      - posture.lockdown
+      - accounts.inactive
     references:
-      - id: "R5"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R30"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
-  - control_id: "anssi.kernel"
-    title: "The kernel and the system are hardened"
+  - control_id: "anssi.passwords"
+    title: "Passwords are strong and unique to each machine"
+    kind: attestation
+    references:
+      - id: "R31"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.session-lock"
+    title: "Local sessions lock after inactivity"
     kind: automated
     checks:
-      - sysctl.hardening
-      - hardening.state
+      - session_lock.automatic
     references:
-      - id: "ANSSI-BP-028 v2.0"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R32"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.administration"
+    title: "Administrative actions can be attributed"
+    kind: automated
+    checks:
+      - accounts.sudo_logging
+      - accounts.uid0
+    references:
+      - id: "R33"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.mac"
+    title: "Mandatory access control is enforcing"
+    kind: automated
+    checks:
+      - posture.mac
+    references:
+      - id: "R37"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.file-rights"
+    title: "Sensitive files and directories keep restrictive rights"
+    kind: automated
+    checks:
+      - accounts.file_perms
+    references:
+      - id: "R50"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.repositories"
+    title: "Package signatures are verified"
+    kind: automated
+    checks:
+      - updates.signatures
+    references:
+      - id: "R59"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
   - control_id: "anssi.updates"
-    title: "The system and its packages are up to date"
+    title: "Security updates are applied regularly"
     kind: automated
     checks:
+      - updates.automatic
       - cves.security_updates
-      - posture.updates_pending
     references:
-      - id: "ANSSI-BP-028 v2.0"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R61"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
   - control_id: "anssi.services"
-    title: "Only the needed services listen"
+    title: "No unexpected service is exposed to the network"
     kind: automated
     checks:
       - ports.exposed_services
     references:
-      - id: "ANSSI-BP-028 v2.0"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R62"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+      - id: "R80"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"
 
   - control_id: "anssi.journaling"
-    title: "System events are journaled and administrative ones audited"
+    title: "A journaling system keeps the system events"
     kind: automated
     checks:
       - audit.journald
+    references:
+      - id: "R71"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.auditd"
+    title: "auditd records system activity"
+    kind: automated
+    checks:
       - audit.auditd
     references:
-      - id: "R33"
-        url: "https://cyber.gouv.fr/guide-linux"
+      - id: "R73"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
+        date: "2026-11-28"
+
+  - control_id: "anssi.integrity"
+    title: "File integrity is monitored"
+    kind: automated
+    checks:
+      - integrity.aide
+    references:
+      - id: "R76"
+        url: "https://messervices.cyber.gouv.fr/documents-guides/fr_np_linux_configuration-v2.0.pdf"
         date: "2026-11-28"

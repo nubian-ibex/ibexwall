@@ -1,112 +1,119 @@
 # SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# NSA Cybersecurity Information Sheets (with CISA's advisories where the
-# two agencies publish jointly), the sheets that speak to a Linux desktop.
-# Public guidance; each sheet is cited by title, the titles are our own
-# wording for the control. This is a reading of the guidance, not an NSA
-# endorsement of the product.
+# The joint NSA and CISA advisory AA23-278A, "Top Ten Cybersecurity
+# Misconfigurations" (5 October 2023), read for what a Linux machine can show,
+# and the NSA information sheet "Guidance for Managing UEFI Secure Boot"
+# (December 2025). The advisory addresses large organisations and mostly
+# discusses Windows, so this is our reading; network segmentation, shared
+# folders and application allowlisting are not mapped. Neither agency endorses
+# this product. The titles are our own wording.
 
 framework: "NSA/CISA Guidance"
-version: "Info sheets 2019-2026"
+version: "AA23-278A (2023), UEFI CSI (2025)"
 
 controls:
-  - control_id: "nsacisa.update"
-    title: "Software is updated and upgraded immediately"
-    kind: automated
-    checks:
-      - updates.automatic
-      - posture.updates_pending
-      - cves.security_updates
-    references:
-      - id: "Update and Upgrade Software Immediately (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
-        date: "2026-11-28"
-
-  - control_id: "nsacisa.privileges"
-    title: "Privileges and accounts are defended"
-    kind: automated
-    checks:
-      - accounts.uid0
-      - posture.sudo_nopasswd
-      - accounts.lockout
-      - accounts.empty_passwords
-    references:
-      - id: "Defend Privileges and Accounts (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
-        date: "2026-11-28"
-
   - control_id: "nsacisa.configuration"
-    title: "Systems and configurations are actively managed and hardened"
+    title: "Default configurations are hardened"
     kind: automated
     checks:
       - hardening.state
       - sysctl.hardening
       - ssh.hardening
     references:
-      - id: "Actively Manage Systems and Configurations (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "AA23-278A, misconfiguration 1: default configurations of software and applications"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"
 
-  - control_id: "nsacisa.boot"
-    title: "Boot is in a secure mode and the hardware platform supports it"
+  - control_id: "nsacisa.services"
+    title: "Unused services are not exposed"
     kind: automated
     checks:
-      - posture.secure_boot
-      - posture.tpm2
-      - posture.firmware_hsi
+      - ports.exposed_services
     references:
-      - id: "Boot Security Modes Recommendations (Jun 2019); Leverage Modern Hardware Security Features (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "AA23-278A, misconfiguration 2: improper separation of user/administrator privilege"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"
 
-  - control_id: "nsacisa.dns"
-    title: "DNS resolution is protected"
+  - control_id: "nsacisa.privileges"
+    title: "Privileged use is restricted and logged, and inactive accounts lock"
     kind: automated
     checks:
-      - dns.secure_resolver
+      - accounts.uid0
+      - posture.sudo_nopasswd
+      - accounts.sudo_logging
+      - accounts.inactive
     references:
-      - id: "Defending Your DNS Infrastructure (Jun 2019); Selecting a Protective DNS Service"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "AA23-278A, misconfiguration 2: improper separation of user/administrator privilege"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"
 
-  - control_id: "nsacisa.ptrace"
-    title: "Inter-process tracing is limited on the machine"
+  - control_id: "nsacisa.monitoring"
+    title: "The machine keeps its logs and audit events"
     kind: automated
     checks:
-      - sysctl.hardening
+      - audit.auditd
+      - audit.journald
     references:
-      - id: "Limiting ptrace on Production Linux Systems (May 2019)"
-        url: "https://www.nsa.gov/portals/75/documents/what-we-do/cybersecurity/professional-resources/csi-limiting-ptrace-on-production-linux-systems.pdf"
+      - id: "AA23-278A, misconfiguration 3: insufficient internal network monitoring"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.update"
+    title: "Security updates are applied and automated"
+    kind: automated
+    checks:
+      - cves.security_updates
+      - updates.automatic
+    references:
+      - id: "AA23-278A, misconfiguration 5: poor patch management"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.firmware"
+    title: "Firmware update checks are on"
+    kind: automated
+    checks:
+      - firmware.fwupd
+    references:
+      - id: "AA23-278A, misconfiguration 5: poor patch management"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.credentials"
+    title: "No account has an empty password"
+    kind: automated
+    checks:
+      - accounts.empty_passwords
+    references:
+      - id: "AA23-278A, misconfiguration 9: poor credential hygiene"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"
 
   - control_id: "nsacisa.signed-software"
-    title: "Only signed software runs and packages keep their signatures"
+    title: "Package signatures are verified"
     kind: automated
     checks:
       - updates.signatures
-      - integrity.packages
     references:
-      - id: "Enforce Signed Software Execution Policies (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "AA23-278A, misconfiguration 10: unrestricted code execution"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"
 
-  - control_id: "nsacisa.detection"
-    title: "Malware and rootkits are scanned for on a schedule"
+  - control_id: "nsacisa.boot"
+    title: "UEFI Secure Boot is active"
     kind: automated
     checks:
-      - av.signatures
-      - av.scanner
-      - rootkit.scan_clean
+      - posture.secure_boot
     references:
-      - id: "Integrate Threat Reputation Services (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "Guidance for Managing UEFI Secure Boot (Dec 2025)"
+        url: "https://media.defense.gov/2025/Dec/11/2003841096/-1/-1/0/CSI_UEFI_SECURE_BOOT.PDF"
         date: "2026-11-28"
 
-  - control_id: "nsacisa.recovery"
-    title: "The system recovery plan is written and exercised"
+  - control_id: "nsacisa.mfa"
+    title: "Privileged users sign in with phishing-resistant multi-factor authentication"
     kind: attestation
     references:
-      - id: "Exercise a System Recovery Plan (Aug 2019)"
-        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+      - id: "AA23-278A, misconfiguration 7: weak or misconfigured multifactor authentication methods"
+        url: "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-278a"
         date: "2026-11-28"

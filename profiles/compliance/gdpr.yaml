@@ -11,12 +11,11 @@ version: "Reg. (EU) 2016/679"
 
 controls:
   - control_id: "gdpr.encryption"
-    title: "Personal data at rest and in transit is encrypted"
+    title: "Data at rest is encrypted"
     kind: automated
     checks:
       - posture.disk_encryption
       - posture.swap_encryption
-      - dns.secure_resolver
     references:
       - id: "art. 32(1)(a)"
         url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
@@ -36,11 +35,11 @@ controls:
         date: "2026-11-28"
 
   - control_id: "gdpr.integrity"
-    title: "The system's integrity is assured: packages, files and kernel"
+    title: "Installed packages verify and only signed ones are installed"
     kind: automated
     checks:
       - integrity.packages
-      - posture.updates_pending
+      - updates.signatures
     references:
       - id: "art. 32(1)(b)"
         url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
@@ -60,11 +59,8 @@ controls:
         date: "2026-11-28"
 
   - control_id: "gdpr.regular-testing"
-    title: "The measures are regularly tested and assessed"
-    kind: automated
-    checks:
-      - audit.lynis
-      - rootkit.scan_clean
+    title: "A process regularly tests and assesses the security measures"
+    kind: attestation
     references:
       - id: "art. 32(1)(d)"
         url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"

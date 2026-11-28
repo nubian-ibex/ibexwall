@@ -31,7 +31,7 @@
   function flagOf(framework: string): string {
     if (framework.includes('IbexWall')) return 'ibex';
     if (/(LGPD|CMN)/.test(framework)) return 'br';
-    if (/NIST/.test(framework)) return 'us';
+    if (/NIST|NSA|CISA/.test(framework)) return 'us';
     if (/27001/.test(framework)) return 'globe';
     if (/BSI|Grundschutz/.test(framework)) return 'de';
     if (/ANSSI/.test(framework)) return 'fr';

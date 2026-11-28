@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# NSA Cybersecurity Information Sheets (with CISA's advisories where the
+# two agencies publish jointly), the sheets that speak to a Linux desktop.
+# Public guidance; each sheet is cited by title, the titles are our own
+# wording for the control. This is a reading of the guidance, not an NSA
+# endorsement of the product.
+
+framework: "NSA/CISA Guidance"
+version: "Info sheets 2019-2026"
+
+controls:
+  - control_id: "nsacisa.update"
+    title: "Software is updated and upgraded immediately"
+    kind: automated
+    checks:
+      - updates.automatic
+      - posture.updates_pending
+      - cves.security_updates
+    references:
+      - id: "Update and Upgrade Software Immediately (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.privileges"
+    title: "Privileges and accounts are defended"
+    kind: automated
+    checks:
+      - accounts.uid0
+      - posture.sudo_nopasswd
+      - accounts.lockout
+      - accounts.empty_passwords
+    references:
+      - id: "Defend Privileges and Accounts (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.configuration"
+    title: "Systems and configurations are actively managed and hardened"
+    kind: automated
+    checks:
+      - hardening.state
+      - sysctl.hardening
+      - ssh.hardening
+    references:
+      - id: "Actively Manage Systems and Configurations (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.boot"
+    title: "Boot is in a secure mode and the hardware platform supports it"
+    kind: automated
+    checks:
+      - posture.secure_boot
+      - posture.tpm2
+      - posture.firmware_hsi
+    references:
+      - id: "Boot Security Modes Recommendations (Jun 2019); Leverage Modern Hardware Security Features (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.dns"
+    title: "DNS resolution is protected"
+    kind: automated
+    checks:
+      - dns.secure_resolver
+    references:
+      - id: "Defending Your DNS Infrastructure (Jun 2019); Selecting a Protective DNS Service"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.ptrace"
+    title: "Inter-process tracing is limited on the machine"
+    kind: automated
+    checks:
+      - sysctl.hardening
+    references:
+      - id: "Limiting ptrace on Production Linux Systems (May 2019)"
+        url: "https://www.nsa.gov/portals/75/documents/what-we-do/cybersecurity/professional-resources/csi-limiting-ptrace-on-production-linux-systems.pdf"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.signed-software"
+    title: "Only signed software runs and packages keep their signatures"
+    kind: automated
+    checks:
+      - updates.signatures
+      - integrity.packages
+    references:
+      - id: "Enforce Signed Software Execution Policies (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.detection"
+    title: "Malware and rootkits are scanned for on a schedule"
+    kind: automated
+    checks:
+      - av.signatures
+      - av.scanner
+      - rootkit.scan_clean
+    references:
+      - id: "Integrate Threat Reputation Services (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"
+
+  - control_id: "nsacisa.recovery"
+    title: "The system recovery plan is written and exercised"
+    kind: attestation
+    references:
+      - id: "Exercise a System Recovery Plan (Aug 2019)"
+        url: "https://www.nsa.gov/Press-Room/Cybersecurity-Advisories-Guidance/"
+        date: "2026-11-28"

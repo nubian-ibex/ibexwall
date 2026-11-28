@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# BSI IT-Grundschutz-Kompendium, Edition 2022/2023, the Bausteine that cover
+# a Linux client: SYS.2.1 Allgemeiner Client, with SYS.1.1 and OPS.1.1.3
+# where they carry the requirement. Public document; the requirement ids
+# (A-numbers) are cited, the titles are our own wording. The official
+# English translation is the URL given.
+
+framework: "BSI IT-Grundschutz"
+version: "Compendium Ed. 2022"
+
+controls:
+  - control_id: "bsi.authentication"
+    title: "Users authenticate and the screen locks itself"
+    kind: automated
+    checks:
+      - session_lock.automatic
+      - accounts.empty_passwords
+    references:
+      - id: "SYS.2.1.A1"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.autoupdate"
+    title: "Automatic updates are on and nothing is pending"
+    kind: automated
+    checks:
+      - updates.automatic
+      - posture.updates_pending
+    references:
+      - id: "SYS.2.1.A3"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.malware"
+    title: "Malware protection scans files and the whole data stock"
+    kind: automated
+    checks:
+      - av.signatures
+      - av.scanner
+    references:
+      - id: "SYS.2.1.A6"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.boot"
+    title: "The boot process is protected against manipulation"
+    kind: automated
+    checks:
+      - posture.secure_boot
+      - posture.firmware_hsi
+    references:
+      - id: "SYS.2.1.A8"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.administration"
+    title: "Administration is protected and traced"
+    kind: automated
+    checks:
+      - accounts.uid0
+      - posture.sudo_nopasswd
+      - accounts.sudo_logging
+    references:
+      - id: "SYS.2.1.A20"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.unneeded-components"
+    title: "Unneeded components are off and the attack surface is known"
+    kind: automated
+    checks:
+      - ports.exposed_services
+      - isolate.state
+    references:
+      - id: "SYS.2.1.A16"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.external-media"
+    title: "External media and removable drives are restricted"
+    kind: automated
+    checks:
+      - usb.guard
+    references:
+      - id: "SYS.2.1.A24"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.local-policies"
+    title: "Security-relevant settings are configured and reviewed"
+    kind: automated
+    checks:
+      - hardening.state
+      - sysctl.hardening
+    references:
+      - id: "SYS.2.1.A43"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.patch-management"
+    title: "Security patches arrive on schedule"
+    kind: automated
+    checks:
+      - cves.security_updates
+      - posture.updates_automatic
+    references:
+      - id: "OPS.1.1.3"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.logging"
+    title: "Security events are logged"
+    kind: automated
+    checks:
+      - audit.auditd
+      - audit.journald
+    references:
+      - id: "SYS.1.1.A10"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.encryption"
+    title: "Confidential data on the client is encrypted"
+    kind: automated
+    checks:
+      - posture.disk_encryption
+      - posture.swap_encryption
+    references:
+      - id: "SYS.2.1.A28"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"
+
+  - control_id: "bsi.contingency"
+    title: "The client is part of the emergency plan, with backups and a recovery path"
+    kind: attestation
+    references:
+      - id: "SYS.2.1.A38"
+        url: "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Grundschutz/International/bsi_it_gs_comp_2022.pdf"
+        date: "2026-11-28"

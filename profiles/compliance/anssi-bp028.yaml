@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# ANSSI-BP-028 v2.0, "Recommandations de sécurité relatives à un système
+# GNU/Linux" (October 2022), the guide for a hardened GNU/Linux system.
+# Open Licence 2.0, so the recommendation numbers (R1..R80) are cited
+# directly. Only the R-numbers this profile names were taken from the guide
+# itself; the titles are our own wording.
+
+framework: "ANSSI BP-028"
+version: "v2.0 (2022)"
+
+controls:
+  - control_id: "anssi.accounts"
+    title: "Unused and empty-password accounts are disabled"
+    kind: automated
+    checks:
+      - accounts.empty_passwords
+      - accounts.inactive
+    references:
+      - id: "R30"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.passwords"
+    title: "Passwords are strong and governed"
+    kind: automated
+    checks:
+      - accounts.password_max_age
+      - accounts.lockout
+    references:
+      - id: "R31"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.session-lock"
+    title: "Local sessions lock after inactivity"
+    kind: automated
+    checks:
+      - session_lock.automatic
+    references:
+      - id: "R32"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.administration"
+    title: "Administrative actions are attributable and root stays out of daily use"
+    kind: automated
+    checks:
+      - accounts.sudo_logging
+      - posture.sudo_nopasswd
+      - accounts.uid0
+    references:
+      - id: "R33"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.partitioning"
+    title: "Temporary filesystems are mounted with the hardening options"
+    kind: automated
+    checks:
+      - mounts.tmp
+      - mounts.shm
+    references:
+      - id: "R28"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.boot"
+    title: "The boot chain is protected"
+    kind: automated
+    checks:
+      - posture.secure_boot
+      - posture.lockdown
+    references:
+      - id: "R5"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.kernel"
+    title: "The kernel and the system are hardened"
+    kind: automated
+    checks:
+      - sysctl.hardening
+      - hardening.state
+    references:
+      - id: "ANSSI-BP-028 v2.0"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.updates"
+    title: "The system and its packages are up to date"
+    kind: automated
+    checks:
+      - cves.security_updates
+      - posture.updates_pending
+    references:
+      - id: "ANSSI-BP-028 v2.0"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.services"
+    title: "Only the needed services listen"
+    kind: automated
+    checks:
+      - ports.exposed_services
+    references:
+      - id: "ANSSI-BP-028 v2.0"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"
+
+  - control_id: "anssi.journaling"
+    title: "System events are journaled and administrative ones audited"
+    kind: automated
+    checks:
+      - audit.journald
+      - audit.auditd
+    references:
+      - id: "R33"
+        url: "https://cyber.gouv.fr/guide-linux"
+        date: "2026-11-28"

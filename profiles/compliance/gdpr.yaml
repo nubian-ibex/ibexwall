@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Regulation (EU) 2016/679 (GDPR), Article 32, Security of processing.
+# The article names no technical control; the (a)-(d) points are cited and
+# this mapping is IbexWall's own reading of what they require of a Linux
+# machine, never an EDPB checklist.
+
+framework: "GDPR"
+version: "Reg. (EU) 2016/679"
+
+controls:
+  - control_id: "gdpr.encryption"
+    title: "Personal data at rest and in transit is encrypted"
+    kind: automated
+    checks:
+      - posture.disk_encryption
+      - posture.swap_encryption
+      - dns.secure_resolver
+    references:
+      - id: "art. 32(1)(a)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.confidentiality"
+    title: "Access to the machine is controlled and authenticated"
+    kind: automated
+    checks:
+      - accounts.empty_passwords
+      - accounts.uid0
+      - posture.sudo_nopasswd
+      - posture.firewall
+    references:
+      - id: "art. 32(1)(b)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.integrity"
+    title: "The system's integrity is assured: packages, files and kernel"
+    kind: automated
+    checks:
+      - integrity.packages
+      - posture.updates_pending
+    references:
+      - id: "art. 32(1)(b)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.resilience"
+    title: "The processing system stays patched and protected against malware"
+    kind: automated
+    checks:
+      - cves.security_updates
+      - updates.automatic
+      - av.signatures
+      - av.scanner
+    references:
+      - id: "art. 32(1)(b)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.regular-testing"
+    title: "The measures are regularly tested and assessed"
+    kind: automated
+    checks:
+      - audit.lynis
+      - rootkit.scan_clean
+    references:
+      - id: "art. 32(1)(d)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.restore"
+    title: "Availability can be restored in time after an incident"
+    kind: attestation
+    references:
+      - id: "art. 32(1)(c)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"
+
+  - control_id: "gdpr.authorised-processing"
+    title: "People with access process personal data only on the controller's instructions"
+    kind: attestation
+    references:
+      - id: "art. 32(4)"
+        url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+        date: "2026-11-28"

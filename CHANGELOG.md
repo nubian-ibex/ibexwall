@@ -31,12 +31,14 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ### Fixed
 
-- Compliance: four checks the profiles named were never reported (the
-  hardening catalog state, pending and automatic updates, and the firmware
-  level), so their controls stayed "not assessed" on every machine and no
-  report could be complete. The hardening catalog now reports whether its
-  recommended items are in place, without weighing on the score, and the
-  profiles name the checks that measure the other three.
+- Compliance: five checks the profiles named were never reported (the
+  hardening catalog state, the antivirus signature check, pending and
+  automatic updates, and the firmware level), so their controls stayed
+  "not assessed" on every machine and no report could be complete. The
+  hardening catalog now reports whether its recommended items are in place,
+  without weighing on the score, the antivirus says so once its database is
+  in place, and the profiles name the checks that measure updates and
+  firmware.
 - Compliance: the CMN 4.893 notes count eight automated items and six that
   need a person, as the profile does.
 - The system posture no longer says "no firewall is running" on Debian, where

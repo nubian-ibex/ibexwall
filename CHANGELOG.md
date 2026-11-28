@@ -35,6 +35,8 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
   without notifications until the next login.
 - The Hardening screen says when the /tmp setting takes effect at the next
   restart, instead of leaving it looking not applied.
+- Packaging: the desktop bundle is rebuilt when the interface sources are
+  newer than it, so a package cannot carry screens older than its code.
 - The vulnerability check works under AppArmor: apt could not write its own
   signature checks in /tmp, so its findings never appeared on Debian and
   Ubuntu.

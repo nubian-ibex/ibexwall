@@ -93,6 +93,62 @@ fn put(
     Ok(())
 }
 
+/// The packaged desktop embeds `ui/dist` at compile time, and cargo does not
+/// watch that directory: a fresh source with a stale bundle would ship old
+/// screens. Rebuild the bundle when a source file is newer than it, and fail
+/// loudly where there is no way to.
+fn rebuild_stale_ui(root: &Path) -> Result<()> {
+    let dist = root.join("ui/dist/index.html");
+    if !newer_than(&root.join("ui/src"), &dist)? {
+        return Ok(());
+    }
+    if !root.join("ui/node_modules").exists() {
+        bail!(
+            "the interface sources are newer than ui/dist and it cannot be rebuilt here;              run `pnpm install && pnpm -C ui build` in the workspace first"
+        );
+    }
+    let status = Command::new("pnpm")
+        .args(["-C", "ui", "build"])
+        .current_dir(root)
+        .status()
+        .context("running pnpm -C ui build")?;
+    anyhow::ensure!(
+        status.success(),
+        "the interface build failed; the packages would carry a stale bundle"
+    );
+    Ok(())
+}
+
+/// True when any file under `dir` is newer than `marker` (a missing marker
+/// counts as older than everything).
+fn newer_than(dir: &Path, marker: &Path) -> Result<bool> {
+    let marker_time = std::fs::metadata(marker)
+        .and_then(|m| m.modified())
+        .unwrap_or(std::time::UNIX_EPOCH);
+    let mut newer = false;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in
+            std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))?
+        {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|m| m > marker_time)
+            {
+                newer = true;
+            }
+        }
+    }
+    Ok(newer)
+}
+
 pub fn run_stage(options: &Options) -> Result<()> {
     let root = workspace().canonicalize()?;
     let key_dir = if options.key_dir.is_absolute() {
@@ -104,6 +160,9 @@ pub fn run_stage(options: &Options) -> Result<()> {
     let secret = key_dir.join("dev.key");
     let pair = devkey::ensure_keypair(&public, &secret)?;
 
+    if options.build && options.desktop {
+        rebuild_stale_ui(&root)?;
+    }
     if options.build {
         let mut args = vec![
             "build",
@@ -525,6 +584,30 @@ mod tests {
 
     fn packaged(file: &str) -> String {
         std::fs::read_to_string(workspace().join("packaging").join(file)).unwrap()
+    }
+
+    #[test]
+    fn a_stale_interface_bundle_is_detected() {
+        let dir = std::env::temp_dir().join(format!("ibx-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("ui/src")).unwrap();
+        std::fs::create_dir_all(dir.join("ui/dist")).unwrap();
+        std::fs::write(dir.join("ui/dist/index.html"), "old").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(dir.join("ui/src/App.svelte"), "new").unwrap();
+        assert!(newer_than(&dir.join("ui/src"), &dir.join("ui/dist/index.html")).unwrap());
+        // With the bundle rebuilt after the source, nothing is newer.
+        let rebuilt = std::fs::File::options()
+            .write(true)
+            .truncate(true)
+            .open(dir.join("ui/dist/index.html"))
+            .unwrap();
+        drop(rebuilt);
+        assert!(
+            !newer_than(&dir.join("ui/src"), &dir.join("ui/dist/index.html")).unwrap(),
+            "an equal timestamp must count as up to date"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

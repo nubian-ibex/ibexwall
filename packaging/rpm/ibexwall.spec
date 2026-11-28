@@ -48,7 +48,9 @@ without a plan, a snapshot and your approval.
 %package desktop
 Summary:        IbexWall desktop app and session agent
 Requires:       %{name} = %{version}-%{release}
-Requires:       webkit2gtk4.1
+# By soname: Leap and SLE package the WebKitGTK 4.1 library under another
+# name than Fedora, and both provide this one.
+Requires:       libwebkit2gtk-4.1.so.0()(64bit)
 Requires:       gtk3
 Recommends:     libayatana-appindicator-gtk3
 

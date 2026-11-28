@@ -40,6 +40,13 @@ name, and checks that go on when one plugin is slow.
   boot, in the Fedora 45 guest under QEMU/KVM on the host's AMD. Nothing
   IbexWall related; investigation and possibly a kernel bug report pending
   (`~/.cache/ibexwall/vm/work-1795823627-1655316/serial.log`).
+- Found on the Debian and Ubuntu desktops: AppArmor denied apt its
+  signature checks inside the vulnerability check, so the apt findings never
+  appeared; the profile now lets the plugin write what it owns in /tmp
+  (private there). The Debian and Ubuntu cloud images ship AppArmor without
+  its parser, so the f10 desktop phase had skipped them; it installs the
+  parser first. Verified on both desktops with no denial left, and the matrix
+  rerun is pending.
 - Compatibility tested by hand on 2026-11-27 and documented in the public docs
   (five languages): the agent starts by itself at login on Fedora, Ubuntu and
   EndeavourOS (KDE) and Debian (GNOME); the core package works on openSUSE

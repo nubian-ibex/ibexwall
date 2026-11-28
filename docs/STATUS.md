@@ -73,7 +73,19 @@ name, and checks that go on when one plugin is slow.
   real connection has no automated test (the f6 ask scenarios feed the loader
   directly or use a spike table); the scenario is pending. The f6 phase
   itself is green on Fedora (all nine scenarios).
-- Checks: fmt, clippy, 849 Rust tests, schemas without drift, 195 UI tests,
+- The compliance round from the maintainer: the report opens with the percent
+  and a check when every control holds, each framework shows the flag of the
+  body that publishes it, and each Baseline control links to the page that
+  explains it (a `doc` field travels through the profile, the contract and
+  the report). The Baseline is 24 controls the app can check and drive, with
+  the two organizational ones moved to the frameworks that carry
+  attestations, so it can reach 100%. `ibexctl compliance attest/exception`
+  record the person's answer (root; the varlink methods had no caller).
+- New profiles proposed, waiting for the mapping work with citations: BSI
+  IT-Grundschutz (DE), ANSSI BP-028 GNU/Linux (FR), GDPR art. 32 (EU), and
+  NSA/CISA guidance. The site gained the two-editions section and Amivuln,
+  articles gained reading time, topics and related guides.
+- Checks: fmt, clippy, 853 Rust tests, schemas without drift, 195 UI tests,
   22 e2e, UI check, lint and locales.
 - M4 started, with the published 0.7.0 on Debian 13.8 GNOME (ext4 root, no
   firewall manager, NetworkManager without resolved): signed packages install,

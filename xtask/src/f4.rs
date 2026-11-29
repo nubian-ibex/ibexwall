@@ -238,15 +238,13 @@ assert curl[0]["exe_hash"] and len(curl[0]["exe_hash"]) == 64, curl[0]
 quick = [e for e in events if e.get("dst") == "198.51.100.9"]
 assert len(quick) >= 15, len(quick)
 assert all(e["kind"] == "cli" for e in quick), [e for e in quick if e["kind"] != "cli"][:2]
-# Without the kernel's exec record (degraded) a lost race leaves no path.
-if not any(e.get("meta") == "degraded" for e in events):
-    assert all((e["exe_kernel"] or "").startswith("/usr/bin/python3") for e in quick), quick[:2]
+# The kernel's own record, which a lost race against /proc cannot erase. The
+# raw tracepoint needs no perf_event_open, so Debian's perf_event_paranoid=3
+# no longer degrades the unit (ADR-0052).
+assert all((e["exe_kernel"] or "").startswith("/usr/bin/python3") for e in quick), quick[:2]
 degraded = [e for e in events if e.get("meta") == "degraded"]
-# Measured 2026-11-03: Debian's perf_event_paranoid=3 wants CAP_SYS_ADMIN for
-# the exec tracepoint; the other four attach with CAP_PERFMON alone.
-distro = dict(l.strip().split("=", 1) for l in open("/etc/os-release") if "=" in l)["ID"].strip('"')
-assert bool(degraded) == (distro == "debian"), (distro, degraded)
-print(f"hardened unit ok: {len(events)} lines, curl attributed to {curl[0]['package']}; degraded: {degraded[0]['reason'] if degraded else 'no'}")
+assert not degraded, degraded
+print(f"hardened unit ok: {len(events)} lines, curl attributed to {curl[0]['package']}, not degraded")
 EOF
 "#
     );

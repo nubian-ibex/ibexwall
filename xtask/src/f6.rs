@@ -256,70 +256,61 @@ echo "$R" | grep -q '^connected' && [ "$(ms "$R")" -lt 500 ] || { echo "FAIL-OPE
     start_daemon(vm)?;
 
     scenario!(
-        // KNOWN-FAILING (see docs/STATUS.md): the connect-time walk
-        // returns nothing, so the per-program block never acts; the two
-        // checks before it pass through the `/proc` fallback.
-        "a-0052 per-program verdicts work with the kernel-side exec capture refused",
+        "a-0052 Ask and Block act on a program where the kernel refuses perf_event_open",
         r#"
 set -e
-# Exactly what Debian and Ubuntu ship: the kernel refuses every
-# kernel-side perf_event, so the exec tracepoint cannot attach. The
-# connect-time walk (ADR-0052) must answer for the program instead.
-sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
-sudo systemctl restart ibexwall-monitor.service
+# Stricter than Debian and Ubuntu ship: perf_event_open is refused, so the
+# classic exec tracepoint cannot attach. The raw one must record the program
+# (ADR-0052).
+PARANOID=$(cat /proc/sys/kernel/perf_event_paranoid)
 HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
 sudo pkill -x python3 2>/dev/null || true
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
-trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
+# The next scenarios run on the distro's own setting, as a person's machine
+# would.
+trap 'sudo pkill -x python3 2>/dev/null || true; sudo sysctl -w kernel.perf_event_paranoid=$PARANOID >/dev/null; sudo systemctl restart ibexwall-monitor.service' EXIT
+sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
+sudo systemctl restart ibexwall-monitor.service
 sleep 2
+URL=http://$HOST_IP:8080/
+fail() { echo "$1"; sudo ibexctl apps list | head; sudo ibexctl prompts list; sudo journalctl -u ibexwall-monitor -n 20 --no-pager; exit 1; }
+reach() { curl -s -o /dev/null --max-time 3 "$URL"; }
 
-# The monitor must not claim degraded: the walk answers for the program.
-for i in $(seq 1 40); do
-  sudo ibexctl apps list --json | grep -q '"reason": null' && break
-  sleep 0.5
-done
-sudo ibexctl apps list --json | grep -q '"reason": null' || {
-  echo "THE MONITOR CLAIMS DEGRADED WITH THE WALK ON"; sudo ibexctl apps list --json | head -c 400; exit 1
-}
-
-# Attribution by path, with no tracepoint record to read: connect with
-# curl first (the poll itself must be the attributed connection).
 for i in $(seq 1 60); do
-  curl -s -o /dev/null --max-time 2 http://$HOST_IP:8080/ || true
+  reach || true
   sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break
   sleep 0.5
 done
-sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || {
-  echo "CURL NOT ATTRIBUTED WITH THE TRACEPOINT OFF"; sudo ibexctl apps list | head; exit 1
-}
+sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || fail "CURL NEVER APPEARED"
+sudo ibexctl apps list --json | grep -q '"reason": null' || fail "THE MONITOR CLAIMS DEGRADED"
 
-# A per-program verdict acts, and only on that program:
+# Block acts, and only on that program.
 sudo ibexctl apps set cli:/usr/bin/curl block
-if curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/; then echo "BLOCKED CURL CONNECTED"; exit 1; fi
-wget -q -T 3 -O /dev/null http://$HOST_IP:8080/ || { echo "BLOCKING CURL BLOCKED WGET"; exit 1; }
+for i in $(seq 1 40); do reach || break; sleep 0.5; done
+if reach; then fail "BLOCKED CURL CONNECTED"; fi
+wget -q -T 3 -O /dev/null $URL || fail "BLOCKING CURL BLOCKED WGET"
 sudo ibexctl apps set cli:/usr/bin/curl allow
-curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/ || { echo "CURL NOT REOPENED"; exit 1; }
+for i in $(seq 1 40); do reach && break; sleep 0.5; done
+reach || fail "CURL NOT REOPENED"
 
-# And a short-lived process, which /proc never catches, is attributed too:
-cat > /tmp/short-connect.py <<'EOF'
-import socket, sys
-s = socket.socket(); s.settimeout(2)
-try: s.connect((sys.argv[1], 8080))
-except OSError: pass
-EOF
-for i in $(seq 1 40); do
-  sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' && break
-  timeout 2 python3 /tmp/short-connect.py $HOST_IP || true
+# Ask holds a real connection of that program until it is answered.
+prompt_id() { sudo ibexctl prompts list --json | python3 -c 'import json,sys; p=[p for p in json.load(sys.stdin)["prompts"] if p["app"]=="cli:/usr/bin/curl"]; print(p[0]["id"] if p else "")'; }
+sudo ibexctl apps set cli:/usr/bin/curl ask
+for i in $(seq 1 40); do sudo nft list chain inet ibexwall apps_ask >/dev/null 2>&1 && break; sleep 0.5; done
+sleep 2
+for ANSWER in allow block; do
+  curl -s -o /dev/null --max-time 60 $URL &
+  CURL_PID=$!
+  ID=
+  for i in $(seq 1 40); do ID=$(prompt_id); [ -n "$ID" ] && break; sleep 0.5; done
+  [ -n "$ID" ] || fail "NO QUESTION FOR CURL ($ANSWER)"
+  kill -0 $CURL_PID 2>/dev/null || fail "THE CONNECTION WAS NOT HELD ($ANSWER)"
+  sudo ibexctl prompts answer $ID $ANSWER --scope once
+  RC=0; wait $CURL_PID || RC=$?
+  if [ $ANSWER = allow ]; then [ $RC = 0 ] || fail "ALLOWED CURL FAILED: $RC"; else [ $RC != 0 ] || fail "REFUSED CURL CONNECTED"; fi
 done
-sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' || {
-  echo "A SHORT-LIVED PROCESS WAS NOT ATTRIBUTED"; sudo ibexctl apps list | head; exit 1
-}
-echo "METRIC: with the tracepoint refused, the connect-time walk attributes plain and short-lived programs and a per-program verdict acts"
-
-# Back to the distro default, and the monitor restarted on it, so the
-# scenarios after this one run as a person's machine would.
-sudo sysctl -w kernel.perf_event_paranoid=3 >/dev/null
-sudo systemctl restart ibexwall-monitor.service
+sudo ibexctl apps set cli:/usr/bin/curl allow
+echo "METRIC: with perf_event_open refused, a program was blocked, held, allowed and refused by its path"
 "#
     );
 
@@ -379,8 +370,7 @@ svc_works || { echo "SERVICE NOT REOPENED (2)"; exit 1; }
 sudo systemctl stop ibx-m3
 
 # A terminal program: matched by the executable path the kernel saw at
-# exec (the tracepoint where the kernel allows it, the connect-time walk
-# everywhere else).
+# exec.
 for i in $(seq 1 60); do
   curl -s -o /dev/null --max-time 2 $URL || true
   sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break

@@ -65,7 +65,7 @@ enum Slot {
 /// left no record for this pid (Debian and Ubuntu keep it off); the result
 /// lands in the pid map, so the tracepoint's records stay the source where
 /// they exist.
-fn exe_at_connect(pid: u32) -> Option<[u8; EXE_LEN]> {
+fn exe_at_connect(pid: u32, out: &mut [u8; EXE_LEN]) -> Option<()> {
     let offs = unsafe { &*core::ptr::addr_of!(EXE_OFFS) };
     // SAFETY: map reads with in-range indices.
     let (mm, exe_file, f_path, dentry, d_name, name) = (
@@ -80,7 +80,7 @@ fn exe_at_connect(pid: u32) -> Option<[u8; EXE_LEN]> {
     if mm == 0 {
         return None;
     }
-    unsafe {
+    Some(unsafe {
         // The helper's pointer is trusted, and the verifier refuses
         // trusted-pointer arithmetic with a map-derived offset; a
         // probe-read of the pointer itself launders it into a plain
@@ -110,23 +110,21 @@ fn exe_at_connect(pid: u32) -> Option<[u8; EXE_LEN]> {
         let dentry = read_ptr(file, f_path)?;
         let name_ptr = read_ptr(dentry, d_name)?;
         let name_ptr = read_ptr(name_ptr, name)?;
-        let mut path = [0u8; EXE_LEN];
-        bpf_probe_read_kernel_str_bytes(name_ptr, &mut path).ok()?;
+        bpf_probe_read_kernel_str_bytes(name_ptr, out).ok()?;
         let exes = unsafe { &*core::ptr::addr_of!(EXES) };
-        exes.insert(&pid, &path, 0).ok()?;
-        Some(path)
-    }
+        exes.insert(&pid, out, 0).ok()?;
+    })
 }
-
 /// The path for this pid: the exec tracepoint's record, or the
 /// connect-time walk when there is none.
-fn exe_for(pid: u32) -> Option<[u8; EXE_LEN]> {
+fn exe_for(pid: u32, out: &mut [u8; EXE_LEN]) -> bool {
     let exes = unsafe { &*core::ptr::addr_of!(EXES) };
     // SAFETY: map lookup with an owned key.
     if let Some(path) = unsafe { exes.get(&pid) } {
-        return Some(*path);
+        *out = *path;
+        return true;
     }
-    exe_at_connect(pid)
+    exe_at_connect(pid, out).is_some()
 }
 
 /// Checks the rule in `slot` against `path` in place: no copy of the rule
@@ -149,22 +147,21 @@ fn exe_rule_slot(slot: u32, path: &[u8]) -> Slot {
 /// The verdict for this call: the cgroup's rule, else the first exe rule
 /// whose prefix matches the path the exec tracepoint recorded for this
 /// pid, else the default. An absent entry is allow (fail open).
-fn verdict_for(pid: u32, cgroup_id: u64) -> u8 {
+fn verdict_for(pid: u32, cgroup_id: u64, out: &mut [u8; EXE_LEN]) -> u8 {
     // SAFETY: static map access; the key is a value we just built.
     let cgroups = unsafe { &*core::ptr::addr_of!(CGROUP_POLICY) };
     // SAFETY: map lookup with an owned key.
     if let Some(rule) = unsafe { cgroups.get(&cgroup_id) } {
         return *rule;
     }
-    let Some(path) = exe_for(pid) else {
+    if !exe_for(pid, out) {
         // SAFETY: static map access.
         let defaults = unsafe { &*core::ptr::addr_of!(DEFAULTS) };
         return defaults.get(0).copied().unwrap_or(verdict::ALLOW);
-    };
+    }
     {
-        let path = path.as_slice();
         for slot in 0..EXE_RULES_MAX_U32 {
-            match exe_rule_slot(slot, path) {
+            match exe_rule_slot(slot, out) {
                 Slot::Free => break,
                 Slot::Hit(found) => return found,
                 Slot::Miss => {}
@@ -299,7 +296,8 @@ fn mark_for_ask(ctx: &SockAddrContext, pid: u32, cgroup_id: u64) {
 fn decide_only() -> i32 {
     let pid = (bpf_get_current_pid_tgid() >> 32) as u32;
     let cgroup_id = unsafe { bpf_get_current_cgroup_id() };
-    if verdict_for(pid, cgroup_id) == verdict::BLOCK {
+    let mut exe = [0u8; EXE_LEN];
+    if verdict_for(pid, cgroup_id, &mut exe) == verdict::BLOCK {
         return 0;
     }
     ALLOW
@@ -310,10 +308,13 @@ fn decide_only() -> i32 {
 /// verdict the connect hook can act on alone; until the queue lands it
 /// behaves like allow.
 fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
-    let _ = record(ctx, family);
+    // One exe buffer for the whole call: record and the verdict share it,
+    // so the connect program's combined stack stays inside the budget.
     let pid = (bpf_get_current_pid_tgid() >> 32) as u32;
+    let mut exe = [0u8; EXE_LEN];
+    let _ = record(ctx, family, pid, &mut exe);
     let cgroup_id = unsafe { bpf_get_current_cgroup_id() };
-    match verdict_for(pid, cgroup_id) {
+    match verdict_for(pid, cgroup_id, &mut exe) {
         verdict::BLOCK => return 0,
         verdict::ASK => mark_for_ask(ctx, pid, cgroup_id),
         _ => {}
@@ -323,7 +324,7 @@ fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
 
 /// Raw kernel-side fields, exactly as the hook provides them: the IP and
 /// port byte orders are converted in userspace, in one place.
-fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
+fn record(ctx: &SockAddrContext, family: u8, pid: u32, exe: &mut [u8; EXE_LEN]) -> Result<(), i32> {
     let addr = unsafe { &*ctx.sock_addr };
     // The address fields hold the sockaddr's own bytes in memory; on the
     // little-endian BPF target to_ne_bytes reproduces them exactly (the
@@ -342,7 +343,7 @@ fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
         ([0, 0, 0, 0], bytes)
     };
     let mut event = ConnectEvent {
-        pid: (bpf_get_current_pid_tgid() >> 32) as u32,
+        pid,
         cgroup_id: unsafe { bpf_get_current_cgroup_id() },
         comm: [0; 16],
         family,
@@ -353,17 +354,14 @@ fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
         ip6,
         exe: [0; EXE_LEN],
     };
-    if let Some(path) = exe_for(event.pid) {
-        event.exe = path;
-    }
+    exe_for(event.pid, &mut event.exe);
     event.comm = bpf_get_current_comm().unwrap_or([0; 16]);
-    let mut bytes = [0u8; EVENT_LEN];
-    event.write_to(&mut bytes);
     // Best effort by design: a full buffer drops the event, never blocks
-    // the connection.
+    // the connection. The event is written straight into the ring's
+    // entry, so no second EVENT_LEN buffer lives on the stack.
     let ring = unsafe { &mut *core::ptr::addr_of_mut!(EVENTS) };
     if let Some(mut entry) = ring.reserve_bytes(EVENT_LEN, 0) {
-        entry.copy_from_slice(&bytes);
+        event.write_to((&mut *entry).try_into().expect("the entry is EVENT_LEN long"));
         entry.submit(0);
     }
     Ok(())

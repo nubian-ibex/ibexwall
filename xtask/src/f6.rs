@@ -174,62 +174,6 @@ getent hosts fedoraproject.org >/dev/null || { echo "DNS BROKEN AFTER STOP"; exi
     );
 
     scenario!(
-        "a-0052 per-program verdicts work with the kernel-side exec capture refused",
-        r#"
-set -e
-# Exactly what Debian and Ubuntu ship: the kernel refuses every
-# kernel-side perf_event, so the exec tracepoint cannot attach. The
-# connect-time walk (ADR-0052) must answer for the program instead.
-sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
-trap 'sudo sysctl -w kernel.perf_event_paranoid=3 >/dev/null 2>&1 || true' EXIT
-sudo systemctl restart ibexwall-monitor.service
-HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
-sudo pkill -x python3 2>/dev/null || true
-sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
-trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
-sleep 2
-
-# The monitor must not claim degraded: the walk answers for the program.
-for i in $(seq 1 40); do
-  sudo ibexctl apps list --json | grep -q '"reason"' || break
-  sleep 0.5
-done
-sudo ibexctl apps list --json | grep -q '"reason"' && {
-  echo "THE MONITOR CLAIMS DEGRADED WITH THE WALK ON"; sudo ibexctl apps list --json | head -c 400; exit 1
-}
-
-# Attribution by path, with no tracepoint record to read:
-for i in $(seq 1 40); do sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break; sleep 0.5; done
-sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || {
-  echo "CURL NOT ATTRIBUTED WITH THE TRACEPOINT OFF"; sudo ibexctl apps list | head; exit 1
-}
-
-# A per-program verdict acts, and only on that program:
-sudo ibexctl apps set cli:/usr/bin/curl block
-if curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/; then echo "BLOCKED CURL CONNECTED"; exit 1; fi
-wget -q -T 3 -O /dev/null http://$HOST_IP:8080/ || { echo "BLOCKING CURL BLOCKED WGET"; exit 1; }
-sudo ibexctl apps set cli:/usr/bin/curl allow
-curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/ || { echo "CURL NOT REOPENED"; exit 1; }
-
-# And a short-lived process, which /proc never catches, is attributed too:
-cat > /tmp/short-connect.py <<'EOF'
-import socket, sys
-s = socket.socket(); s.settimeout(2)
-try: s.connect((sys.argv[1], 8080))
-except OSError: pass
-EOF
-for i in $(seq 1 40); do
-  sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' && break
-  timeout 2 python3 /tmp/short-connect.py $HOST_IP || true
-done
-sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' || {
-  echo "A SHORT-LIVED PROCESS WAS NOT ATTRIBUTED"; sudo ibexctl apps list | head; exit 1
-}
-echo "METRIC: with the tracepoint refused, the connect-time walk attributes plain and short-lived programs and a per-program verdict acts"
-"#
-    );
-
-    scenario!(
         "a0 Ask: the first packet waits for the answer, then goes or is refused; no listener means open",
         r#"
 set -e
@@ -297,6 +241,62 @@ start_loader --ask-disabled
 R=$(/tmp/asked/python3 /tmp/timed.py)
 echo "METRIC: ask without a listener: $R"
 echo "$R" | grep -q '^connected' && [ "$(ms "$R")" -lt 500 ] || { echo "FAIL-OPEN BROKEN: $R"; exit 1; }
+"#
+    );
+
+    scenario!(
+        "a-0052 per-program verdicts work with the kernel-side exec capture refused",
+        r#"
+set -e
+# Exactly what Debian and Ubuntu ship: the kernel refuses every
+# kernel-side perf_event, so the exec tracepoint cannot attach. The
+# connect-time walk (ADR-0052) must answer for the program instead.
+sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
+trap 'sudo sysctl -w kernel.perf_event_paranoid=3 >/dev/null 2>&1 || true' EXIT
+sudo systemctl restart ibexwall-monitor.service
+HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
+sudo pkill -x python3 2>/dev/null || true
+sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
+trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
+sleep 2
+
+# The monitor must not claim degraded: the walk answers for the program.
+for i in $(seq 1 40); do
+  sudo ibexctl apps list --json | grep -q '"reason"' || break
+  sleep 0.5
+done
+sudo ibexctl apps list --json | grep -q '"reason"' && {
+  echo "THE MONITOR CLAIMS DEGRADED WITH THE WALK ON"; sudo ibexctl apps list --json | head -c 400; exit 1
+}
+
+# Attribution by path, with no tracepoint record to read:
+for i in $(seq 1 40); do sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break; sleep 0.5; done
+sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || {
+  echo "CURL NOT ATTRIBUTED WITH THE TRACEPOINT OFF"; sudo ibexctl apps list | head; exit 1
+}
+
+# A per-program verdict acts, and only on that program:
+sudo ibexctl apps set cli:/usr/bin/curl block
+if curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/; then echo "BLOCKED CURL CONNECTED"; exit 1; fi
+wget -q -T 3 -O /dev/null http://$HOST_IP:8080/ || { echo "BLOCKING CURL BLOCKED WGET"; exit 1; }
+sudo ibexctl apps set cli:/usr/bin/curl allow
+curl -s -o /dev/null --max-time 3 http://$HOST_IP:8080/ || { echo "CURL NOT REOPENED"; exit 1; }
+
+# And a short-lived process, which /proc never catches, is attributed too:
+cat > /tmp/short-connect.py <<'EOF'
+import socket, sys
+s = socket.socket(); s.settimeout(2)
+try: s.connect((sys.argv[1], 8080))
+except OSError: pass
+EOF
+for i in $(seq 1 40); do
+  sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' && break
+  timeout 2 python3 /tmp/short-connect.py $HOST_IP || true
+done
+sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' || {
+  echo "A SHORT-LIVED PROCESS WAS NOT ATTRIBUTED"; sudo ibexctl apps list | head; exit 1
+}
+echo "METRIC: with the tracepoint refused, the connect-time walk attributes plain and short-lived programs and a per-program verdict acts"
 "#
     );
 

@@ -308,12 +308,13 @@ fn decide_only() -> i32 {
 /// verdict the connect hook can act on alone; until the queue lands it
 /// behaves like allow.
 fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
-    // One exe buffer for the whole call: record and the verdict share it,
-    // so the connect program's combined stack stays inside the budget.
     let pid = (bpf_get_current_pid_tgid() >> 32) as u32;
-    let mut exe = [0u8; EXE_LEN];
-    let _ = record(ctx, family, pid, &mut exe);
     let cgroup_id = unsafe { bpf_get_current_cgroup_id() };
+    let _ = record(ctx, family, pid);
+    // One exe buffer for the verdict, shared through the call: the
+    // connect program's combined stack stays inside the verifier's
+    // budget (512 bytes across nested calls).
+    let mut exe = [0u8; EXE_LEN];
     match verdict_for(pid, cgroup_id, &mut exe) {
         verdict::BLOCK => return 0,
         verdict::ASK => mark_for_ask(ctx, pid, cgroup_id),
@@ -324,7 +325,7 @@ fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
 
 /// Raw kernel-side fields, exactly as the hook provides them: the IP and
 /// port byte orders are converted in userspace, in one place.
-fn record(ctx: &SockAddrContext, family: u8, pid: u32, exe: &mut [u8; EXE_LEN]) -> Result<(), i32> {
+fn record(ctx: &SockAddrContext, family: u8, pid: u32) -> Result<(), i32> {
     let addr = unsafe { &*ctx.sock_addr };
     // The address fields hold the sockaddr's own bytes in memory; on the
     // little-endian BPF target to_ne_bytes reproduces them exactly (the
@@ -333,15 +334,6 @@ fn record(ctx: &SockAddrContext, family: u8, pid: u32, exe: &mut [u8; EXE_LEN]) 
     // connect4 must not touch user_ip6 and connect6 must not touch
     // user_ip4, or the verifier rejects the load. `family` is a constant
     // here, so the other branch compiles away entirely.
-    let (ip4, ip6) = if family == 4 {
-        (addr.user_ip4.to_ne_bytes(), [0u8; 16])
-    } else {
-        let mut bytes = [0u8; 16];
-        for (word, slot) in addr.user_ip6.iter().zip(bytes.chunks_exact_mut(4)) {
-            slot.copy_from_slice(&word.to_ne_bytes());
-        }
-        ([0, 0, 0, 0], bytes)
-    };
     let mut event = ConnectEvent {
         pid,
         cgroup_id: unsafe { bpf_get_current_cgroup_id() },
@@ -350,10 +342,24 @@ fn record(ctx: &SockAddrContext, family: u8, pid: u32, exe: &mut [u8; EXE_LEN]) 
         // The sockaddr's 16-bit port sits in the low half of this field
         // in network byte order; from_be swaps it by value.
         port: u16::from_be((addr.user_port & 0xffff) as u16),
-        ip4,
-        ip6,
+        ip4: [0; 4],
+        ip6: [0; 16],
         exe: [0; EXE_LEN],
     };
+    // The address fields hold the sockaddr's own bytes in memory; on the
+    // little-endian BPF target to_ne_bytes reproduces them exactly (the
+    // VM spike checks asymmetric addresses, which catch a byte swap).
+    // Each program may only read the fields its attach type allows:
+    // connect4 must not touch user_ip6 and connect6 must not touch
+    // user_ip4, or the verifier rejects the load. `family` is a constant
+    // here, so the other branch compiles away entirely.
+    if family == 4 {
+        event.ip4 = addr.user_ip4.to_ne_bytes();
+    } else {
+        for (word, slot) in addr.user_ip6.iter().zip(event.ip6.chunks_exact_mut(4)) {
+            slot.copy_from_slice(&word.to_ne_bytes());
+        }
+    }
     exe_for(event.pid, &mut event.exe);
     event.comm = bpf_get_current_comm().unwrap_or([0; 16]);
     // Best effort by design: a full buffer drops the event, never blocks

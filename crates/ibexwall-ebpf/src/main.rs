@@ -11,7 +11,8 @@ use aya_ebpf::{
     EbpfContext as _,
     helpers::{
         bpf_get_current_cgroup_id, bpf_get_current_comm, bpf_get_current_pid_tgid,
-        bpf_probe_read_kernel_str_bytes,
+        bpf_probe_read_kernel_buf, bpf_probe_read_kernel_str_bytes,
+        generated::bpf_get_current_task_btf,
     },
     macros::{cgroup_sock_addr, map, tracepoint},
     maps::{LruHashMap, RingBuf},
@@ -30,6 +31,17 @@ static mut EVENTS: RingBuf = RingBuf::with_byte_size(1 << 20, 0);
 #[map(name = "IBEXWALL_EXES")]
 static mut EXES: LruHashMap<u32, [u8; EXE_LEN]> = LruHashMap::with_max_entries(8192, 0);
 
+/// Byte offsets the loader reads from the running kernel's own BTF:
+/// `task_struct.mm`, `mm_struct.exe_file`, `file.f_path`, `path.dentry`,
+/// `dentry.d_name`, `qstr.name`. Empty (all zero sizes are the loader's
+/// "absent" mark) when the kernel's BTF could not be walked, so the
+/// program keeps to the tracepoint's record and the `/proc` fallback.
+/// shortcut: zero is a legal offset in principle; the loader writes the
+/// sizes as a checksum instead, so an all-zero array means absent.
+/// Upgrade: a magic word in slot 6.
+#[map(name = "IBEXWALL_EXE_OFFS")]
+static mut EXE_OFFS: aya_ebpf::maps::Array<u64> = aya_ebpf::maps::Array::with_max_entries(6, 0);
+
 /// Exe rules as a fixed array: the hook walks it (no map iteration in
 /// eBPF) and compares the path the exec tracepoint recorded for this pid.
 /// This closes the first-connect race a pid-keyed map would have.
@@ -46,6 +58,64 @@ enum Slot {
     Free,
     Miss,
     Hit(u8),
+}
+
+/// The connect-time walk: from the current task to the executable's name,
+/// entirely with the loader's offsets. Runs only when the exec tracepoint
+/// left no record for this pid (Debian and Ubuntu keep it off); the result
+/// lands in the pid map, so the tracepoint's records stay the source where
+/// they exist.
+fn exe_at_connect(pid: u32) -> Option<[u8; EXE_LEN]> {
+    let offs = unsafe { &*core::ptr::addr_of!(EXE_OFFS) };
+    // SAFETY: map reads with in-range indices.
+    let (mm, exe_file, f_path, dentry, d_name, name) = (
+        offs.get(0)?.clone(),
+        offs.get(1)?.clone(),
+        offs.get(2)?.clone(),
+        offs.get(3)?.clone(),
+        offs.get(4)?.clone(),
+        offs.get(5)?.clone(),
+    );
+    // The loader marks "absent" with a zero in the mm slot.
+    if mm == 0 {
+        return None;
+    }
+    unsafe {
+        let task = aya_ebpf::helpers::generated::bpf_get_current_task_btf() as *const u8;
+        if task.is_null() {
+            return None;
+        }
+        // SAFETY: each read is one pointer width at an offset the loader
+        // took from this very kernel's BTF; a failed read abandons the
+        // walk (None), never the call (the hook still allows).
+        let read_ptr = |base: *const u8, off: u64| -> Option<*const u8> {
+            let mut raw = [0u8; 8];
+            bpf_probe_read_kernel_buf(base.wrapping_add(off as usize), &mut raw).ok()?;
+            let p = usize::from_le_bytes(raw) as *const u8;
+            (!p.is_null()).then_some(p)
+        };
+        let mm = read_ptr(task, mm)?;
+        let file = read_ptr(mm, exe_file)?;
+        let dentry = read_ptr(file, f_path)?;
+        let name_ptr = read_ptr(dentry, d_name)?;
+        let name_ptr = read_ptr(name_ptr, name)?;
+        let mut path = [0u8; EXE_LEN];
+        bpf_probe_read_kernel_str_bytes(name_ptr, &mut path).ok()?;
+        let exes = unsafe { &*core::ptr::addr_of!(EXES) };
+        exes.insert(&pid, &path, 0).ok()?;
+        Some(path)
+    }
+}
+
+/// The path for this pid: the exec tracepoint's record, or the
+/// connect-time walk when there is none.
+fn exe_for(pid: u32) -> Option<[u8; EXE_LEN]> {
+    let exes = unsafe { &*core::ptr::addr_of!(EXES) };
+    // SAFETY: map lookup with an owned key.
+    if let Some(path) = unsafe { exes.get(&pid) } {
+        return Some(*path);
+    }
+    exe_at_connect(pid)
 }
 
 /// Checks the rule in `slot` against `path` in place: no copy of the rule
@@ -75,12 +145,15 @@ fn verdict_for(pid: u32, cgroup_id: u64) -> u8 {
     if let Some(rule) = unsafe { cgroups.get(&cgroup_id) } {
         return *rule;
     }
-    // SAFETY: static map access.
-    let exes = unsafe { &*core::ptr::addr_of!(EXES) };
-    // SAFETY: map lookup with an owned key.
-    if let Some(path) = unsafe { exes.get(&pid) } {
+    let Some(path) = exe_for(pid) else {
+        // SAFETY: static map access.
+        let defaults = unsafe { &*core::ptr::addr_of!(DEFAULTS) };
+        return defaults.get(0).copied().unwrap_or(verdict::ALLOW);
+    };
+    {
+        let path = path.as_slice();
         for slot in 0..EXE_RULES_MAX_U32 {
-            match exe_rule_slot(slot, path.as_slice()) {
+            match exe_rule_slot(slot, path) {
                 Slot::Free => break,
                 Slot::Hit(found) => return found,
                 Slot::Miss => {}
@@ -269,12 +342,8 @@ fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
         ip6,
         exe: [0; EXE_LEN],
     };
-    let pid = event.pid;
-    let exes = unsafe { &*core::ptr::addr_of!(EXES) };
-    if let Some(path) = exes.get_ptr(&pid) {
-        // SAFETY: the pointer comes from the map lookup and is valid for
-        // the program's duration; the value is exactly EXE_LEN bytes.
-        event.exe = unsafe { *path };
+    if let Some(path) = exe_for(event.pid) {
+        event.exe = path;
     }
     event.comm = bpf_get_current_comm().unwrap_or([0; 16]);
     let mut bytes = [0u8; EVENT_LEN];

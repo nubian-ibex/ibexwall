@@ -6,6 +6,7 @@
 //! with rollups. Requires `CAP_BPF`/`CAP_PERFMON` (or root) and cgroup v2.
 
 mod ask;
+mod btf;
 
 use std::path::{Path, PathBuf};
 
@@ -40,6 +41,27 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
     let mut ebpf = EbpfLoader::new()
         .load_file(elf)
         .with_context(|| format!("loading {}", elf.display()))?;
+    // The connect-time walk's offsets, read from the running kernel's own
+    // BTF. A kernel whose BTF this loader does not understand leaves the
+    // map empty, and the program keeps to the tracepoint and `/proc`.
+    let mut walk = false;
+    match btf::exe_offsets() {
+        Ok(offs) => {
+            let map = ebpf
+                .map_mut("IBEXWALL_EXE_OFFS")
+                .context("IBEXWALL_EXE_OFFS not found in the ELF")?;
+            let mut array: aya::maps::Array<_, u64> = map
+                .try_into()
+                .context("IBEXWALL_EXE_OFFS has the wrong type")?;
+            for (index, off) in offs.as_slice().iter().enumerate() {
+                array
+                    .set(index as u32, &u64::from(*off), 0)
+                    .context("filling IBEXWALL_EXE_OFFS")?;
+            }
+            walk = true;
+        }
+        Err(reason) => eprintln!("ibexwall-ebpf-loader: exe-at-connect off: {reason}"),
+    }
     // Attach through a directory fd, at the cgroup v2 root: every
     // process's connect() passes through it.
     let cgroup_dir = std::fs::File::open(cgroup_root)
@@ -54,9 +76,13 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
     // perf_event_open with CAP_SYS_ADMIN, which the unit deliberately
     // does not hold. Degrade instead of failing: connections are still
     // seen and attributed, only exits-before-/proc lose their path.
+    // The connect-time walk replaces the tracepoint's records on kernels
+    // whose BTF this loader walks, so a refused tracepoint is only a
+    // degradation when the walk is off too (ADR-0052).
     let degraded = exec
         .attach("sched", "sched_process_exec")
         .err()
+        .filter(|_| !walk)
         .map(|error| {
             let mut reason = format!("kernel-side exec capture is off ({error})");
             // Debian and Ubuntu ship kernels that refuse every kernel-side

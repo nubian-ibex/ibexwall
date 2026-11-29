@@ -244,6 +244,17 @@ echo "$R" | grep -q '^connected' && [ "$(ms "$R")" -lt 500 ] || { echo "FAIL-OPE
 "#
     );
 
+    // From here on the whole stack: the packaged core and monitor unit,
+    // with the modes chosen through ibexctl.
+    crate::devkey::run()?;
+    provision(vm, workspace, install)?;
+    super::f1::pipe_file(
+        vm,
+        &workspace.join("packaging/systemd/ibexwall-monitor.service"),
+        "sudo tee /etc/systemd/system/ibexwall-monitor.service >/dev/null",
+    )?;
+    start_daemon(vm)?;
+
     scenario!(
         "a-0052 per-program verdicts work with the kernel-side exec capture refused",
         r#"
@@ -299,17 +310,6 @@ sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' || {
 echo "METRIC: with the tracepoint refused, the connect-time walk attributes plain and short-lived programs and a per-program verdict acts"
 "#
     );
-
-    // From here on the whole stack: the packaged core and monitor unit,
-    // with the modes chosen through ibexctl.
-    crate::devkey::run()?;
-    provision(vm, workspace, install)?;
-    super::f1::pipe_file(
-        vm,
-        &workspace.join("packaging/systemd/ibexwall-monitor.service"),
-        "sudo tee /etc/systemd/system/ibexwall-monitor.service >/dev/null",
-    )?;
-    start_daemon(vm)?;
 
     scenario!(
         "m3 a mode chosen with ibexctl is enforced, survives restarts, and fails open",

@@ -57,10 +57,9 @@ Last updated: 2026-11-28 (0.8.0 published)
   verified green against the published release (AUR on arch, COPR on
   fedora), the AUR directory for 0.8.0 is generated at `../aur`, and
   pushing to the AUR and pointing COPR at `.copr/` need the maintainer's
-  accounts (P-xx). The v0.9 plan is proposed in
+  accounts (P-xx). The v0.9 plan in
   `docs/plans/v0.9-apps-and-reach.md` (B-01 Apps screen, ADR-0052 with the
-  ask-path test, openSUSE Leap 16, the repository flows), awaiting
-  approval.
+  ask-path test, openSUSE Leap 16, the repository flows) is approved.
 - The acceptance matrix on the final commits: `f10` and `desktop` green on
   all five distros, and the extra phases the 0.7.0 matrix ran are green
   again: `f3` on Fedora, Debian and Arch, `f5` and `firewall-on` on
@@ -95,28 +94,28 @@ Last updated: 2026-11-28 (0.8.0 published)
   so the container scenario had a daemon and no client. The scenario also
   loads its container image from a file the harness ships, instead of
   pulling from a registry inside the guest.
-- ADR-0052 option A is implemented and **does not work**; the maintainer
-  decides the replacement (see the amendment in the ADR). Root cause: the
-  walk in `crates/ibexwall-ebpf/src/main.rs` shadows the `path.dentry`
-  offset (it follows `f_path.mnt`) and treats the embedded `d_name` as a
-  pointer, so it never returns anything; fixed, it would return only the
-  basename (`curl`), which no full-path rule matches. Earlier notes here
-  were wrong: attribution "passed" through the `/proc` fallback, the
-  non-degraded report only meant the offsets were loaded, and the manual
-  probe that seemed to block had no server listening. Until this is
-  replaced, the branch hides the degraded notice on Debian and Ubuntu while
-  per-program verdicts do nothing there, so it must not be released as is.
-  The BTF parser is sound (checked against Ubuntu 24.04, Debian 13 and the
-  host blobs).
-- Spiked on Debian 13, not committed: capturing the exec path with a raw
-  tracepoint (`sched_process_exec`, attached through `bpf()`, not
-  `perf_event_open`) under the unit's own capabilities, at
-  `perf_event_paranoid` 3 and 4: `curl` blocked, `wget` unaffected,
-  allowed again on request. One BTF offset (`linux_binprm.filename`).
-- Found on the way, present since per-program rules exist: the rule matches
-  the path as executed, so running a blocked program through a symlink or a
-  relative path (`cd /usr/bin && ./curl`) connects. Not documented in the
-  threat model yet.
+- 0.9 W2 is done (ADR-0052, option D): the exec path is recorded by a raw
+  tracepoint, attached through `bpf()`, with one offset from the kernel's
+  BTF; the classic tracepoint remains for kernels without BTF. Per-program
+  Ask and Block now act on Debian and Ubuntu with no extra privilege. Green
+  on Debian, Ubuntu 24.04 and 26.04, Fedora and Arch: `f6` (the new
+  `a-0052` scenario blocks, asks, allows and refuses `curl` by its path with
+  `perf_event_open` refused) and `f4` (the hardened unit is not degraded
+  anywhere and carries the kernel's exec path). Not run on kernels without
+  BTF, so the fallback is untested.
+- Option A, implemented first, never worked: the walk followed the wrong
+  pointer and could only yield a basename. The notes that called its
+  attribution verified were wrong; the `/proc` fallback answered.
+- Two harness defects fixed on the way: `m3` skipped its per-program half
+  where the capture was off, and `f4`'s `m6` ran the real core without the
+  resolver's group, which since the answers socket fails closed left it
+  without that socket.
+- Open: a per-program rule matches the path as executed, so a symlink, a copy
+  or a relative path escapes it (threat model, section 17). Whether to match
+  a resolved identity needs its own ADR.
+- At the 0.9 release: the firewall-and-apps guide in `ibexwall-docs` (five
+  languages) still says Debian and Ubuntu cannot Ask or Block per program.
+  That is true of 0.8.0 and changes when 0.9 ships.
 - The websites are deployed: ibexwall.com gained the product-first pass
   (sticky glass chrome, hero chips and wash, a real-screens strip), article
   reading time, topics and related guides, the two-editions section,

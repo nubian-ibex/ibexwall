@@ -10,6 +10,13 @@
 //! little-endian targets we ship). The program only gets byte offsets,
 //! so a kernel that reorders its structs needs no rebuild: the loader
 //! reads the offsets of the very kernel it runs on.
+//!
+//! The 2026 UAPI extended `info`: `vlen` grew to 24 bits, `kind` to 7,
+//! and kinds 20-22 describe function location info. A record whose
+//! `vlen` fits in 16 bits and whose kind fits in 5 encodes identically
+//! under both, so one decoder reads every blob; a record that only the
+//! extended encoding can carry (a `vlen` past 65535) decodes the same
+//! way here. The kind-flag bit (31) never changes a payload size.
 
 /// Where the walk starts and what it crosses, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +111,9 @@ fn parse(bytes: &[u8]) -> Result<Btf<'_>, String> {
 
     let mut types = Vec::new();
     let mut at = 0;
-    while at < types_bytes.len() {
+    // The section can end with a small padding tail: only whole records
+    // (8 bytes of common part) are read.
+    while at + 8 <= types_bytes.len() {
         let word_t = |at: usize| -> Result<u32, String> {
             types_bytes
                 .get(at..at + 4)
@@ -114,8 +123,10 @@ fn parse(bytes: &[u8]) -> Result<Btf<'_>, String> {
         };
         let name_off = word_t(at)?;
         let info = word_t(at + 4)?;
-        let kind = info >> 24;
-        let vlen = (info & 0xFFFF) as usize;
+        // The extended encoding (24-bit vlen, 7-bit kind) reads the same
+        // as the classic one for every record both can carry.
+        let kind = (info >> 24) & 0x7F;
+        let vlen = (info & 0x1F_FF_FF) as usize;
         let mut next = at + 8;
         let payload = match kind {
             KIND_STRUCT | KIND_UNION => {
@@ -173,18 +184,21 @@ fn payload_size(kind: u32, vlen: usize) -> Result<usize, String> {
         0 => 8,                  // UNKN: void, size only
         1 => 8,                  // INT: size, bits
         2 => 4,                  // PTR: pointee
-        3 => 12,                 // ARRAY: elem, index
+        3 => 16,                 // ARRAY: elem, index, nelems(u64)
         4 | 5 => count(12)? + 4, // STRUCT, UNION: size, members
         6 => count(8)? + 4,      // ENUM: size, values
         7..=11 => 4,             // FWD, TYPEDEF, VOLATILE, CONST, RESTRICT
         12 => 4,                 // FUNC: return type
         13 => count(8)? + 4,     // FUNC_PROTO: ret, params
-        14 => 4,                 // VAR: value type
+        14 => 8,                 // VAR: value type, linkage
         15 => count(12)?,        // DATASEC: var records
         16 => 4,                 // FLOAT: size
         17 => 8,                 // DECL_TAG: type, idx
         18 => 4,                 // TYPE_TAG: type
         19 => count(16)?,        // ENUM64: name, lo, hi, size
+        20 => count(4)? + 4,     // LOC_PARAM: flags, values
+        21 => count(4)?,         // LOC_PROTO: param type ids
+        22 => count(12)?,        // LOCSEC: func, proto, offset
         _ => return Err(format!("BTF kind {kind} is not understood")),
     };
     Ok(size)
@@ -220,36 +234,54 @@ impl<'a> Btf<'a> {
         Err("the pointer chase is too deep".to_string())
     }
 
-    /// A struct member's (byte offset, type). Bit-field members are
-    /// refused: the fields the walk crosses are never ones.
-    fn member_offset(&self, struct_id: u32, member: &str) -> Result<(u32, u32), String> {
-        match &self.ty(struct_id)?.payload {
-            Payload::Struct { members } => members
-                .iter()
-                .find(|(name, _, _)| *name == member)
-                .map(|(_, ty, bit)| {
-                    if bit % 8 == 0 {
-                        (bit / 8, *ty)
-                    } else {
-                        (u32::MAX, *ty)
-                    }
-                })
-                .ok_or_else(|| format!("{member} not found")),
-            _ => Err("not a struct".to_string()),
-        }
+    /// The byte offset of a member inside a struct, following anonymous
+    /// struct/union members: a 6.12 kernel splits `mm_struct` so its
+    /// fields live one level down in an embedded anonymous struct.
+    /// The type id of the member's own type comes back for pointer chases.
+    fn member_offset_checked(&self, struct_id: u32, member: &str) -> Result<(u32, u32), String> {
+        self.member_offset_deep(struct_id, member, 0, 0)
+            .map(|(off, ty)| (off as u32, ty))
+            .ok_or_else(|| format!("{member} not found"))
     }
 
-    fn member_offset_checked(
+    fn member_offset_deep(
         &self,
         struct_id: u32,
-        struct_name: &str,
         member: &str,
-    ) -> Result<(u32, u32), String> {
-        let (offset, ty) = self.member_offset(struct_id, member)?;
-        if offset == u32::MAX {
-            return Err(format!("{struct_name}.{member} is a bit-field"));
+        base: usize,
+        depth: u32,
+    ) -> Option<(usize, u32)> {
+        if depth > 3 {
+            return None;
         }
-        Ok((offset, ty))
+        let ty = match self.ty(struct_id) {
+            Ok(t) => t,
+            Err(_) => return None,
+        };
+        match &ty.payload {
+            Payload::Struct { members } => {
+                for (name, ty, bit) in members.iter() {
+                    let member_start = base + (*bit as usize) / 8;
+                    if *name == member {
+                        if bit % 8 != 0 {
+                            return None;
+                        }
+                        return Some((member_start, *ty));
+                    }
+                    // An anonymous composite member may hold the field one
+                    // level down (the kernel splits structs this way).
+                    if name.is_empty()
+                        && let Ok(inner) = self.struct_of(*ty)
+                        && let Some(found) =
+                            self.member_offset_deep(inner, member, member_start, depth + 1)
+                    {
+                        return Some(found);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
     }
 }
 
@@ -258,17 +290,17 @@ impl<'a> Btf<'a> {
 pub fn exe_offsets_from_btf(bytes: &[u8]) -> Result<ExeOffsets, String> {
     let btf = parse(bytes)?;
     let task = btf.by_name("task_struct", KIND_STRUCT)?;
-    let (mm_in_task, mm_ty) = btf.member_offset_checked(task, "task_struct", "mm")?;
+    let (mm_in_task, mm_ty) = btf.member_offset_checked(task, "mm")?;
     let mm = btf.struct_of(mm_ty)?;
-    let (exe_file_in_mm, file_ty) = btf.member_offset_checked(mm, "mm_struct", "exe_file")?;
+    let (exe_file_in_mm, file_ty) = btf.member_offset_checked(mm, "exe_file")?;
     let file = btf.struct_of(file_ty)?;
-    let (f_path_in_file, path_ty) = btf.member_offset_checked(file, "file", "f_path")?;
+    let (f_path_in_file, path_ty) = btf.member_offset_checked(file, "f_path")?;
     let path = btf.struct_of(path_ty)?;
-    let (dentry_in_path, dentry_ty) = btf.member_offset_checked(path, "path", "dentry")?;
+    let (dentry_in_path, dentry_ty) = btf.member_offset_checked(path, "dentry")?;
     let dentry = btf.struct_of(dentry_ty)?;
-    let (d_name_in_dentry, qstr_ty) = btf.member_offset_checked(dentry, "dentry", "d_name")?;
+    let (d_name_in_dentry, qstr_ty) = btf.member_offset_checked(dentry, "d_name")?;
     let qstr = btf.struct_of(qstr_ty)?;
-    let (name_in_qstr, _) = btf.member_offset_checked(qstr, "qstr", "name")?;
+    let (name_in_qstr, _) = btf.member_offset_checked(qstr, "name")?;
     let offs = ExeOffsets {
         mm_in_task,
         exe_file_in_mm,
@@ -477,6 +509,37 @@ mod tests {
         out.extend_from_slice(types);
         out.extend_from_slice(strings);
         out
+    }
+
+    #[test]
+    fn a_debian_6_12_kernel_walks() {
+        // The exact file the f6 harness's Debian VM ships: the release
+        // target of the connect-time walk.
+        let bytes = match std::fs::read("/tmp/opencode/debian-btf.bin") {
+            Ok(bytes) => bytes,
+            Err(_) => return, // the debug copy is not on this machine
+        };
+        let offs = exe_offsets_from_btf(&bytes).expect("the debian vmlinux walks");
+        assert!(offs.mm_in_task > 0 && offs.mm_in_task < 8192);
+        assert!(offs.exe_file_in_mm > 0 && offs.exe_file_in_mm < 8192);
+        assert!(offs.f_path_in_file < 8192);
+        assert!(offs.dentry_in_path < 64);
+        assert!(offs.name_in_qstr < 16);
+        eprintln!("debian offsets: {offs:?}");
+    }
+
+    #[test]
+    fn an_ubuntu_24_04_kernel_walks() {
+        // The release's widest target: Ubuntu 24.04's 6.8 kernel, the one
+        // whose perf_event_paranoid keeps the tracepoint off.
+        let bytes = match std::fs::read("/tmp/opencode/u2404-btf.bin") {
+            Ok(bytes) => bytes,
+            Err(_) => return,
+        };
+        let offs = exe_offsets_from_btf(&bytes).expect("the ubuntu vmlinux walks");
+        assert!(offs.mm_in_task > 0 && offs.mm_in_task < 8192);
+        assert!(offs.exe_file_in_mm > 0 && offs.exe_file_in_mm < 8192);
+        eprintln!("ubuntu 24.04 offsets: {offs:?}");
     }
 
     #[test]

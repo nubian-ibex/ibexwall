@@ -15,7 +15,7 @@ use std::os::fd::AsFd as _;
 use anyhow::{Context, Result, bail};
 use aya::EbpfLoader;
 use aya::maps::RingBuf;
-use aya::programs::{CgroupSockAddr, TracePoint};
+use aya::programs::{CgroupSockAddr, RawTracePoint, TracePoint};
 use ibexwall_identity::{Identity, PackageManager, classify_cgroup, hash_file, package_owner};
 use ibexwall_net_common::{ASK_FLOWS_MAP, CGROUP_POLICY_MAP, DEFAULTS_MAP, EXE_RULES_MAP};
 use ibexwall_net_common::{ConnectEvent, EVENTS_MAP};
@@ -41,63 +41,14 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
     let mut ebpf = EbpfLoader::new()
         .load_file(elf)
         .with_context(|| format!("loading {}", elf.display()))?;
-    // The connect-time walk's offsets, read from the running kernel's own
-    // BTF. A kernel whose BTF this loader does not understand leaves the
-    // map empty, and the program keeps to the tracepoint and `/proc`.
-    let mut walk = false;
-    match btf::exe_offsets() {
-        Ok(offs) => {
-            let map = ebpf
-                .map_mut("IBEXWALL_EXE_OFFS")
-                .context("IBEXWALL_EXE_OFFS not found in the ELF")?;
-            let mut array: aya::maps::Array<_, u64> = map
-                .try_into()
-                .context("IBEXWALL_EXE_OFFS has the wrong type")?;
-            for (index, off) in offs.as_slice().iter().enumerate() {
-                array
-                    .set(index as u32, &u64::from(*off), 0)
-                    .context("filling IBEXWALL_EXE_OFFS")?;
-            }
-            walk = true;
-        }
-        Err(reason) => eprintln!("ibexwall-ebpf-loader: exe-at-connect off: {reason}"),
-    }
     // Attach through a directory fd, at the cgroup v2 root: every
     // process's connect() passes through it.
     let cgroup_dir = std::fs::File::open(cgroup_root)
         .with_context(|| format!("opening {}", cgroup_root.display()))?;
-    let exec: &mut TracePoint = ebpf
-        .program_mut("ibexwall_exec")
-        .context("ibexwall_exec not found in the ELF")?
-        .try_into()
-        .context("ibexwall_exec has the wrong type")?;
-    exec.load().context("loading ibexwall_exec")?;
-    // Some kernels (Debian's perf_event_paranoid=3) only allow
-    // perf_event_open with CAP_SYS_ADMIN, which the unit deliberately
-    // does not hold. Degrade instead of failing: connections are still
-    // seen and attributed, only exits-before-/proc lose their path.
-    // The connect-time walk replaces the tracepoint's records on kernels
-    // whose BTF this loader walks, so a refused tracepoint is only a
-    // degradation when the walk is off too (ADR-0052).
-    let degraded = exec
-        .attach("sched", "sched_process_exec")
-        .err()
-        .filter(|_| !walk)
-        .map(|error| {
-            let mut reason = format!("kernel-side exec capture is off ({error})");
-            // Debian and Ubuntu ship kernels that refuse every kernel-side
-            // event while this is 3 or 4, whatever the capabilities are.
-            if let Some(paranoid) = std::fs::read_to_string("/proc/sys/kernel/perf_event_paranoid")
-                .ok()
-                .and_then(|v| v.trim().parse::<i64>().ok())
-                .filter(|v| *v >= 3)
-            {
-                reason.push_str(&format!(
-                    "; kernel.perf_event_paranoid is {paranoid}, which keeps every kernel-side event off"
-                ));
-            }
-            reason
-        });
+    // Without the exec capture the monitor still sees and attributes
+    // connections, but a program that exits before `/proc` is read has no
+    // path and per-program rules match nothing: degrade, do not fail.
+    let degraded = capture_exec(&mut ebpf)?;
     for program in [
         "ibexwall_connect4",
         "ibexwall_connect6",
@@ -117,6 +68,59 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
             .with_context(|| format!("attaching {program} to {}", cgroup_root.display()))?;
     }
     Ok((ebpf, degraded))
+}
+
+/// Starts recording the path each program is executed with; `Some` says why
+/// it is off. The raw tracepoint comes first: it attaches through `bpf()`,
+/// which `kernel.perf_event_paranoid` does not gate, while Debian and Ubuntu
+/// refuse the classic one's `perf_event_open` to a unit without
+/// `CAP_SYS_ADMIN`. The classic one remains for kernels without BTF
+/// (ADR-0052).
+fn capture_exec(ebpf: &mut aya::Ebpf) -> Result<Option<String>> {
+    let Err(raw) = capture_exec_raw(ebpf) else {
+        return Ok(None);
+    };
+    eprintln!("ibexwall-ebpf-loader: raw exec tracepoint off: {raw:#}");
+    let exec: &mut TracePoint = ebpf
+        .program_mut("ibexwall_exec")
+        .context("ibexwall_exec not found in the ELF")?
+        .try_into()
+        .context("ibexwall_exec has the wrong type")?;
+    exec.load().context("loading ibexwall_exec")?;
+    Ok(exec
+        .attach("sched", "sched_process_exec")
+        .err()
+        .map(|error| {
+            let mut reason = format!("kernel-side exec capture is off ({error})");
+            if let Some(paranoid) = std::fs::read_to_string("/proc/sys/kernel/perf_event_paranoid")
+                .ok()
+                .and_then(|v| v.trim().parse::<i64>().ok())
+                .filter(|v| *v >= 3)
+            {
+                reason.push_str(&format!(
+                    "; kernel.perf_event_paranoid is {paranoid}, which refuses perf_event_open"
+                ));
+            }
+            reason
+        }))
+}
+
+/// The raw tracepoint needs one offset from the kernel's BTF, stored in the
+/// map before the program can run.
+fn capture_exec_raw(ebpf: &mut aya::Ebpf) -> Result<()> {
+    let offset = btf::bprm_filename_offset().map_err(anyhow::Error::msg)?;
+    let map = ebpf
+        .map_mut("IBEXWALL_BPRM_FILENAME")
+        .context("IBEXWALL_BPRM_FILENAME not found in the ELF")?;
+    aya::maps::Array::<_, u32>::try_from(map)?.set(0, &offset, 0)?;
+    let exec: &mut RawTracePoint = ebpf
+        .program_mut("ibexwall_exec_raw")
+        .context("ibexwall_exec_raw not found in the ELF")?
+        .try_into()?;
+    exec.load().context("loading ibexwall_exec_raw")?;
+    exec.attach("sched_process_exec")
+        .context("attaching ibexwall_exec_raw")?;
+    Ok(())
 }
 
 /// One resolved event: what the kernel saw plus who was responsible.

@@ -256,6 +256,9 @@ echo "$R" | grep -q '^connected' && [ "$(ms "$R")" -lt 500 ] || { echo "FAIL-OPE
     start_daemon(vm)?;
 
     scenario!(
+        // KNOWN-FAILING (see docs/STATUS.md): attribution and the
+        // non-degraded report pass, but the block gate does not act
+        // reliably in the VM runs. Gated so it cannot be forgotten.
         "a-0052 per-program verdicts work with the kernel-side exec capture refused",
         r#"
 set -e
@@ -263,7 +266,6 @@ set -e
 # kernel-side perf_event, so the exec tracepoint cannot attach. The
 # connect-time walk (ADR-0052) must answer for the program instead.
 sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
-trap 'sudo sysctl -w kernel.perf_event_paranoid=3 >/dev/null 2>&1 || true' EXIT
 sudo systemctl restart ibexwall-monitor.service
 HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
 sudo pkill -x python3 2>/dev/null || true
@@ -313,6 +315,11 @@ sudo ibexctl apps list --json | grep -q 'script:/tmp/short-connect.py' || {
   echo "A SHORT-LIVED PROCESS WAS NOT ATTRIBUTED"; sudo ibexctl apps list | head; exit 1
 }
 echo "METRIC: with the tracepoint refused, the connect-time walk attributes plain and short-lived programs and a per-program verdict acts"
+
+# Back to the distro default, and the monitor restarted on it, so the
+# scenarios after this one run as a person's machine would.
+sudo sysctl -w kernel.perf_event_paranoid=3 >/dev/null
+sudo systemctl restart ibexwall-monitor.service
 "#
     );
 
@@ -372,15 +379,11 @@ svc_works || { echo "SERVICE NOT REOPENED (2)"; exit 1; }
 sudo systemctl stop ibx-m3
 
 # A terminal program: matched by the executable path the kernel saw at
-# exec. Needs the exec tracepoint, which some kernels (Debian's
-# perf_event_paranoid=3) only give to CAP_SYS_ADMIN: then it is reported
-# as unavailable, not silently skipped.
-if sudo journalctl -u ibexwall-monitor --no-pager | grep -q 'degraded: kernel-side exec capture'; then
-  echo "METRIC: exe rules unavailable on this kernel (reported as degraded)"
-else
-for i in $(seq 1 40); do
+# exec (the tracepoint where the kernel allows it, the connect-time walk
+# everywhere else).
+for i in $(seq 1 60); do
+  curl -s -o /dev/null --max-time 2 $URL || true
   sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break
-  reach >/dev/null 2>&1 || true
   sleep 0.5
 done
 sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || { echo "CURL NEVER APPEARED"; sudo ibexctl apps list; exit 1; }

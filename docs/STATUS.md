@@ -95,24 +95,28 @@ Last updated: 2026-11-28 (0.8.0 published)
   so the container scenario had a daemon and no client. The scenario also
   loads its container image from a file the harness ships, instead of
   pulling from a registry inside the guest.
-- ADR-0052 implemented (option A) and partially verified: the connect
-  program walks the current task to the executable's name, with byte
-  offsets the loader reads from the running kernel's own BTF (hand-parsed:
-  aya's public BTF API does not expose members). The decoder had to handle
-  the 2026 UAPI (24-bit vlen, 7-bit kinds), the location-info kinds, a
-  64-bit array element count, and structs whose fields live in an embedded
-  anonymous member (mm_struct on 6.12); verified against the real
-  `/sys/kernel/btf/vmlinux` of Ubuntu 24.04 (6.8), Debian 13 (6.12.118) and
-  the host (7.x), and accepted by the verifier on all three. The f6
-  scenario `a-0052` drives a real connection with
-  `kernel.perf_event_paranoid=4`: attribution and the non-degraded report
-  PASS, but per-exe rules (block) do not act reliably on the packaged flow
-  in the VM runs so far — the same steps work in a manual probe on the same
-  build, so the failure looks like a policy-push or map-sync race, not the
-  walk itself. UNRESOLVED and gating f6: investigate before the 0.9 matrix
-  (the scenario is marked known-failing in the code so it cannot pass by
-  accident; a manual probe on the same build blocked and later connected,
-  and the stored rule does enforce after a monitor restart).
+- ADR-0052 option A is implemented and **does not work**; the maintainer
+  decides the replacement (see the amendment in the ADR). Root cause: the
+  walk in `crates/ibexwall-ebpf/src/main.rs` shadows the `path.dentry`
+  offset (it follows `f_path.mnt`) and treats the embedded `d_name` as a
+  pointer, so it never returns anything; fixed, it would return only the
+  basename (`curl`), which no full-path rule matches. Earlier notes here
+  were wrong: attribution "passed" through the `/proc` fallback, the
+  non-degraded report only meant the offsets were loaded, and the manual
+  probe that seemed to block had no server listening. Until this is
+  replaced, the branch hides the degraded notice on Debian and Ubuntu while
+  per-program verdicts do nothing there, so it must not be released as is.
+  The BTF parser is sound (checked against Ubuntu 24.04, Debian 13 and the
+  host blobs).
+- Spiked on Debian 13, not committed: capturing the exec path with a raw
+  tracepoint (`sched_process_exec`, attached through `bpf()`, not
+  `perf_event_open`) under the unit's own capabilities, at
+  `perf_event_paranoid` 3 and 4: `curl` blocked, `wget` unaffected,
+  allowed again on request. One BTF offset (`linux_binprm.filename`).
+- Found on the way, present since per-program rules exist: the rule matches
+  the path as executed, so running a blocked program through a symlink or a
+  relative path (`cd /usr/bin && ./curl`) connects. Not documented in the
+  threat model yet.
 - The websites are deployed: ibexwall.com gained the product-first pass
   (sticky glass chrome, hero chips and wash, a real-screens strip), article
   reading time, topics and related guides, the two-editions section,

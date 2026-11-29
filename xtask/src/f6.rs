@@ -256,9 +256,9 @@ echo "$R" | grep -q '^connected' && [ "$(ms "$R")" -lt 500 ] || { echo "FAIL-OPE
     start_daemon(vm)?;
 
     scenario!(
-        // KNOWN-FAILING (see docs/STATUS.md): attribution and the
-        // non-degraded report pass, but the block gate does not act
-        // reliably in the VM runs. Gated so it cannot be forgotten.
+        // KNOWN-FAILING (see docs/STATUS.md): the connect-time walk
+        // returns nothing, so the per-program block never acts; the two
+        // checks before it pass through the `/proc` fallback.
         "a-0052 per-program verdicts work with the kernel-side exec capture refused",
         r#"
 set -e
@@ -414,8 +414,6 @@ for i in $(seq 1 80); do
 done
 until_refused || { echo "BLOCK LOST ACROSS A CORE RESTART"; sudo ibexctl apps list; sudo systemctl status ibexwall-monitor --no-pager | head -12; sudo journalctl -u ibexwall-monitor -n 15 --no-pager; sudo journalctl -u ibexwalld -n 15 --no-pager; exit 1; }
 echo "METRIC: block survived a core restart"
-
-fi
 
 # An unknown mode is refused by the CLI, nothing changes.
 if sudo ibexctl apps set service:ibx-m3.service deny >/dev/null 2>&1; then echo "BAD MODE ACCEPTED"; exit 1; fi

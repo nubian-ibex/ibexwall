@@ -6,6 +6,21 @@
 Versions follow [Semantic Versioning](https://semver.org). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Fixed
+
+- Ask and Block for a program by name work on Debian and Ubuntu. The program
+  each connection came from is now recorded in a way their
+  `kernel.perf_event_paranoid` setting does not refuse, with no extra
+  privilege for the monitor.
+
+### Known limits
+
+- A per-program rule matches the path the program was started with: a symlink,
+  a copy or a relative path gets the default. The threat model lists what
+  escapes a rule.
+
 ## 0.8.0 - 2026-11-28
 
 ### Added

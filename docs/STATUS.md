@@ -3,12 +3,11 @@
 
 # STATUS
 
-Last updated: 2026-11-28 (0.8.0 release candidate, matrix on the final
-commits)
+Last updated: 2026-11-28 (0.8.0 published)
 
 ## Current phase
 
-**Now: 0.8.0 release candidate** on branch `v0.8.0-dev`, plan approved in
+**Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):
 
 - Found by checking the four new profiles against the documents
@@ -49,8 +48,12 @@ commits)
   artifacts built and verified locally (`cargo xtask release --version
   0.8.0`: the core tar.gz with SBOM and provenance, checksums and
   signatures; the dev key signs, so a maintainer re-signs before publishing).
-  Publishing, the package repositories (COPR/AUR) and the push remain
-  maintainer actions.
+  Published 2026-11-28: the workflow's draft was reviewed (16 checksums
+  and 17 signatures verify against the release's own key, which is the
+  repository secret's, not the dev key) and it went out as latest. The
+  release key is still not on ibexwall.com/security, whose text says it
+  arrives before 1.0; decide whether that moves to 0.9. The package
+  repositories (COPR/AUR) stay maintainer actions from here.
 - The acceptance matrix on the final commits: `f10` and `desktop` green on
   all five distros, and the extra phases the 0.7.0 matrix ran are green
   again: `f3` on Fedora, Debian and Arch, `f5` and `firewall-on` on

@@ -273,10 +273,10 @@ sleep 2
 
 # The monitor must not claim degraded: the walk answers for the program.
 for i in $(seq 1 40); do
-  sudo ibexctl apps list --json | grep -q '"reason"' || break
+  sudo ibexctl apps list --json | grep -q '"reason": null' && break
   sleep 0.5
 done
-sudo ibexctl apps list --json | grep -q '"reason"' && {
+sudo ibexctl apps list --json | grep -q '"reason": null' || {
   echo "THE MONITOR CLAIMS DEGRADED WITH THE WALK ON"; sudo ibexctl apps list --json | head -c 400; exit 1
 }
 

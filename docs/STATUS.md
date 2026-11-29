@@ -39,7 +39,11 @@ commits)
 - The release artifacts built earlier are stale (they carry the compliance
   defects); they are rebuilt after the matrix passes. The local tag v0.8.0
   was deleted for pointing at the defective commit and is recreated on the
-  final one.
+  final one. The first tag push caught a packaging miss: the rpm, deb and
+  arch package versions live in their own files, which the 0.8.0 bump had
+  not touched, so the draft shipped 0.8.0 code in packages named 0.7.0.
+  The three say 0.8.0 now; the tag was moved and the draft rebuilt clean
+  (35 assets, all 0.8.0).
 - The release work is done and verified: version bumped to 0.8.0 (workspace,
   MCP, plugins, Tauri, UI), CHANGELOG dated 2026-11-28, and the release
   artifacts built and verified locally (`cargo xtask release --version

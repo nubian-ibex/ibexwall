@@ -53,7 +53,14 @@ Last updated: 2026-11-28 (0.8.0 published)
   repository secret's, not the dev key) and it went out as latest. The
   release key is still not on ibexwall.com/security, whose text says it
   arrives before 1.0; decide whether that moves to 0.9. The package
-  repositories (COPR/AUR) stay maintainer actions from here.
+  repositories (COPR/AUR) stay maintainer actions from here: both flows
+  verified green against the published release (AUR on arch, COPR on
+  fedora), the AUR directory for 0.8.0 is generated at `../aur`, and
+  pushing to the AUR and pointing COPR at `.copr/` need the maintainer's
+  accounts (P-xx). The v0.9 plan is proposed in
+  `docs/plans/v0.9-apps-and-reach.md` (B-01 Apps screen, ADR-0052 with the
+  ask-path test, openSUSE Leap 16, the repository flows), awaiting
+  approval.
 - The acceptance matrix on the final commits: `f10` and `desktop` green on
   all five distros, and the extra phases the 0.7.0 matrix ran are green
   again: `f3` on Fedora, Debian and Arch, `f5` and `firewall-on` on

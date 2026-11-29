@@ -280,8 +280,13 @@ sudo ibexctl apps list --json | grep -q '"reason": null' || {
   echo "THE MONITOR CLAIMS DEGRADED WITH THE WALK ON"; sudo ibexctl apps list --json | head -c 400; exit 1
 }
 
-# Attribution by path, with no tracepoint record to read:
-for i in $(seq 1 40); do sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break; sleep 0.5; done
+# Attribution by path, with no tracepoint record to read: connect with
+# curl first (the poll itself must be the attributed connection).
+for i in $(seq 1 60); do
+  curl -s -o /dev/null --max-time 2 http://$HOST_IP:8080/ || true
+  sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' && break
+  sleep 0.5
+done
 sudo ibexctl apps list | grep -q 'cli:/usr/bin/curl' || {
   echo "CURL NOT ATTRIBUTED WITH THE TRACEPOINT OFF"; sudo ibexctl apps list | head; exit 1
 }

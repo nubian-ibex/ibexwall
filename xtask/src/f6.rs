@@ -268,7 +268,7 @@ sudo pkill -x python3 2>/dev/null || true
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 # The next scenarios run on the distro's own setting, as a person's machine
 # would.
-trap 'sudo pkill -x python3 2>/dev/null || true; sudo sysctl -w kernel.perf_event_paranoid=$PARANOID >/dev/null; sudo systemctl restart ibexwall-monitor.service' EXIT
+trap 'sudo ibexctl apps set cli:/usr/bin/curl allow >/dev/null 2>&1 || true; sudo pkill -x python3 2>/dev/null || true; sudo sysctl -w kernel.perf_event_paranoid=$PARANOID >/dev/null; sudo systemctl restart ibexwall-monitor.service' EXIT
 sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
 sudo systemctl restart ibexwall-monitor.service
 sleep 2
@@ -288,7 +288,7 @@ sudo ibexctl apps list --json | grep -q '"reason": null' || fail "THE MONITOR CL
 sudo ibexctl apps set cli:/usr/bin/curl block
 for i in $(seq 1 40); do reach || break; sleep 0.5; done
 if reach; then fail "BLOCKED CURL CONNECTED"; fi
-wget -q -T 3 -O /dev/null $URL || fail "BLOCKING CURL BLOCKED WGET"
+python3 -c "import urllib.request; urllib.request.urlopen('$URL', timeout=4)" || fail "BLOCKING CURL BLOCKED ANOTHER PROGRAM"
 sudo ibexctl apps set cli:/usr/bin/curl allow
 for i in $(seq 1 40); do reach && break; sleep 0.5; done
 reach || fail "CURL NOT REOPENED"

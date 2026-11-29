@@ -255,6 +255,14 @@ EOF
     crate::devkey::run()?;
     provision(vm, workspace, install)?;
     install_plugin(vm, workspace, "apps.flatpak-network")?;
+    // Under the real root the core keeps the answers socket only if it can
+    // hand it to the resolver's group.
+    super::f1::pipe_file(
+        vm,
+        &workspace.join("packaging/sysusers.d/ibexwall-dns.conf"),
+        "sudo tee /usr/lib/sysusers.d/ibexwall-dns.conf >/dev/null",
+    )?;
+    vm.ssh("sudo systemd-sysusers /usr/lib/sysusers.d/ibexwall-dns.conf")?;
     start_daemon(vm)?;
 
     scenario!(

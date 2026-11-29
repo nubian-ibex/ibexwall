@@ -81,7 +81,18 @@ fn exe_at_connect(pid: u32) -> Option<[u8; EXE_LEN]> {
         return None;
     }
     unsafe {
-        let task = aya_ebpf::helpers::generated::bpf_get_current_task_btf() as *const u8;
+        // The helper's pointer is trusted, and the verifier refuses
+        // trusted-pointer arithmetic with a map-derived offset; a
+        // probe-read of the pointer itself launders it into a plain
+        // scalar, which the walk's arithmetic needs.
+        let helper_ptr = aya_ebpf::helpers::generated::bpf_get_current_task_btf();
+        let mut laundered = [0u8; 8];
+        bpf_probe_read_kernel_buf(
+            core::ptr::addr_of!(helper_ptr) as *const u8,
+            &mut laundered,
+        )
+        .ok()?;
+        let task = usize::from_le_bytes(laundered) as *const u8;
         if task.is_null() {
             return None;
         }

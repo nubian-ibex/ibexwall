@@ -386,3 +386,22 @@ first mandatory review point.
   pointed at anything else: the snapshots hold only what IbexWall changed. A
   transaction that cannot be undone is reported and does not stop the rest, and
   the removal itself does not fail. The user's data stays until a purge.
+
+## 17. Per-program Ask and Block (F6, ADR-0052)
+
+- **Identity.** A program is the path it was executed with, recorded at exec
+  (a raw tracepoint; the classic one on a kernel without BTF) and compared in
+  the kernel at connect. Where neither attaches, the monitor reports itself
+  limited and the screens say the mode cannot act.
+- **What escapes a rule.** The same file run through another path (a symlink,
+  a copy, a relative path such as `./curl`, or the dynamic loader given the
+  program as an argument) is another program to the rule and gets the
+  default. So does a process that was already running when the monitor
+  started, and a fork that never execs; a fork that reuses the pid of an
+  exited program can inherit its record.
+- **What that means.** A per-program verdict governs programs started the
+  usual way. It does not contain code that means to evade it, which can also
+  copy the binary. Rules matched by cgroup (Flatpak, snaps, services,
+  containers) do not depend on the path. Matching a resolved identity is an
+  open decision, not a promise.
+

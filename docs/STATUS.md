@@ -113,6 +113,12 @@ Last updated: 2026-11-28 (0.8.0 published)
 - Open: a per-program rule matches the path as executed, so a symlink, a copy
   or a relative path escapes it (threat model, section 17). Whether to match
   a resolved identity needs its own ADR.
+- 0.9 W1: names, icons and paths on the Apps screen date from 0.2.0; what is
+  missing is the traffic chart. A spike counted bytes per socket with
+  `cgroup_skb` on Debian, Ubuntu 24.04, Fedora and Arch, matching the
+  interface counters and systemd's accounting. ADR-0053 (per socket, minute
+  buckets for 48 hours and hour buckets for 90 days) awaits the maintainer's
+  decision; nothing of it is in the code.
 - At the 0.9 release: the firewall-and-apps guide in `ibexwall-docs` (five
   languages) still says Debian and Ubuntu cannot Ask or Block per program.
   That is true of 0.8.0 and changes when 0.9 ships.

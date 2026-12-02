@@ -404,4 +404,11 @@ first mandatory review point.
   copy the binary. Rules matched by cgroup (Flatpak, snaps, services,
   containers) do not depend on the path. Matching a resolved identity is an
   open decision, not a promise.
+- **Traffic volume (ADR-0053).** Two `cgroup_skb` programs add each packet's
+  length to a counter per socket and always let the packet through, so
+  counting cannot block anything and a kernel that refuses them only costs the
+  screens their volume. The core keeps totals per program (by the minute for
+  two days, by the hour for 90 days) and nothing about what was sent. The
+  numbers are not a billing meter: sockets already open when the monitor
+  starts, connections a program accepts and loopback are not counted.
 

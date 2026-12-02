@@ -8,6 +8,27 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 
 ## Unreleased
 
+### Added
+
+- The Apps and network screen shows how much each program sent and received
+  in the last 24 hours, in its row and as a chart of 15 minute steps in the
+  details panel. The kernel counts the bytes of each connection, headers
+  included, as a network counter does; only totals are kept (by the minute for
+  two days, by the hour for 90 days), never what was sent.
+  `ibexctl apps list --json` carries them as `sent_24h` and `received_24h`.
+- openSUSE Leap 16 is supported: the packages build, install, upgrade and
+  remove there, the desktop package installs, the SELinux module holds, and
+  the connection monitor works. Leap keeps `nmap` in its non-free repository,
+  which is off by default; without it the exposure scan says nmap is missing.
+
+### Changed
+
+- A datagram socket that never connects now counts as a connection at its
+  first send, so programs that only use such sockets appear on the Apps
+  screen.
+- The integrity check verifies rpm packages without their verify scripts,
+  which on openSUSE each run a shell.
+
 ### Fixed
 
 - Ask and Block for a program by name work on Debian and Ubuntu. The program

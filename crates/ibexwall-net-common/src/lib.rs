@@ -26,6 +26,9 @@ pub struct ConnectEvent {
     pub ip4: [u8; 4],
     /// Destination IPv6 in network order (family 6).
     pub ip6: [u8; 16],
+    /// The socket's cookie: the key of its byte counters (ADR-0053). Zero
+    /// when the loader made the event itself.
+    pub cookie: u64,
     /// The path the process was executed with (`sched_process_exec`),
     /// NUL padded; empty when the kernel never saw its exec (a fork that
     /// did not exec, or an entry evicted from the pid map).
@@ -152,15 +155,19 @@ pub const PID_POLICY_MAP: &str = "IBEXWALL_PID_POLICY";
 pub const DEFAULTS_MAP: &str = "IBEXWALL_DEFAULTS";
 pub const EXE_RULES_MAP: &str = "IBEXWALL_EXE_RULES";
 
+/// The per socket byte counters: socket cookie to `[sent, received]`, one
+/// pair per CPU (ADR-0053).
+pub const FLOWS_MAP: &str = "IBEXWALL_FLOWS";
+
 /// Name of the pid-to-exec-path map the connect hook reads.
 pub const EXES_MAP: &str = "IBEXWALL_EXES";
 
 /// Where the exe path starts in the wire format.
-const EXE_AT: usize = 52;
+const EXE_AT: usize = 60;
 
-/// The event wire length: the 52-byte fixed header (`pid 4 + cgroup 8 +
-/// comm 16 + family 1 + pad 1 + port 2 + ip4 4 + ip6 16`, padded to a
-/// multiple of 4) followed by the exe path.
+/// The event wire length: the 60-byte fixed header (`pid 4 + cgroup 8 +
+/// comm 16 + family 1 + pad 1 + port 2 + ip4 4 + ip6 16 + cookie 8`)
+/// followed by the exe path.
 pub const EVENT_LEN: usize = EXE_AT + EXE_LEN;
 
 impl ConnectEvent {
@@ -173,6 +180,7 @@ impl ConnectEvent {
         out[30..32].copy_from_slice(&self.port.to_le_bytes());
         out[32..36].copy_from_slice(&self.ip4);
         out[36..52].copy_from_slice(&self.ip6);
+        out[52..60].copy_from_slice(&self.cookie.to_le_bytes());
         out[EXE_AT..].copy_from_slice(&self.exe);
     }
 
@@ -192,6 +200,7 @@ impl ConnectEvent {
             port: le16(&bytes[30..32]),
             ip4: bytes[32..36].try_into().expect("four byte slice"),
             ip6: bytes[36..52].try_into().expect("sixteen byte slice"),
+            cookie: u64::from_le_bytes(bytes[52..60].try_into().expect("eight byte slice")),
             exe: bytes[EXE_AT..].try_into().expect("exe sized slice"),
         })
     }
@@ -230,6 +239,7 @@ mod tests {
             port: 443,
             ip4: [9, 9, 9, 9],
             ip6: [0x26, 0x20, 0xfe, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xfe],
+            cookie: 0x1122_3344_5566_7788,
             exe,
         }
     }
@@ -260,6 +270,7 @@ mod tests {
     fn refuses_records_we_never_write() {
         assert!(ConnectEvent::parse(&[0u8; 8]).is_none());
         assert!(ConnectEvent::parse(&[0u8; 52]).is_none());
+        assert!(ConnectEvent::parse(&[0u8; 60]).is_none());
         // A corrupt family is preserved as-is: the reader labels it.
         let mut bytes = [0u8; EVENT_LEN];
         bytes[28] = 5;

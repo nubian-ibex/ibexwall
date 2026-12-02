@@ -13,9 +13,9 @@ use aya_ebpf::{
         bpf_get_current_cgroup_id, bpf_get_current_comm, bpf_get_current_pid_tgid,
         bpf_probe_read_kernel, bpf_probe_read_kernel_str_bytes,
     },
-    macros::{cgroup_sock_addr, map, raw_tracepoint, tracepoint},
-    maps::{LruHashMap, RingBuf},
-    programs::{RawTracePointContext, SockAddrContext, TracePointContext},
+    macros::{cgroup_skb, cgroup_sock_addr, map, raw_tracepoint, tracepoint},
+    maps::{LruHashMap, LruPerCpuHashMap, RingBuf},
+    programs::{RawTracePointContext, SkBuffContext, SockAddrContext, TracePointContext},
 };
 use ibexwall_net_common::{ConnectEvent, EVENT_LEN, EXE_LEN, verdict};
 
@@ -29,6 +29,57 @@ static mut EVENTS: RingBuf = RingBuf::with_byte_size(1 << 20, 0);
 /// without an exit hook; a pid reused by a new exec is simply overwritten.
 #[map(name = "IBEXWALL_EXES")]
 static mut EXES: LruHashMap<u32, [u8; EXE_LEN]> = LruHashMap::with_max_entries(8192, 0);
+
+/// Bytes per socket, `[sent, received]` per CPU, keyed by the socket cookie
+/// (ADR-0053). LRU: a socket that went quiet ages out without a close hook;
+/// the loader reads the totals every few seconds, before that happens.
+#[map(name = "IBEXWALL_FLOWS")]
+static mut FLOWS: LruPerCpuHashMap<u64, [u64; 2]> = LruPerCpuHashMap::with_max_entries(16384, 0);
+
+/// Starts counting the socket the hook is looking at, and says whether it
+/// is a new one. Loopback is not network traffic. Never fails the call.
+fn track(ctx: &SockAddrContext, family: u8, cookie: u64) -> bool {
+    let addr = unsafe { &*ctx.sock_addr };
+    let loopback = if family == 4 {
+        addr.user_ip4.to_ne_bytes()[0] == 127
+    } else {
+        addr.user_ip6[..3] == [0, 0, 0] && addr.user_ip6[3] == 1u32.to_be()
+    };
+    if loopback {
+        return false;
+    }
+    let flows = unsafe { &*core::ptr::addr_of!(FLOWS) };
+    // BPF_NOEXIST: a socket that connects or sends again keeps its counters.
+    flows.insert(&cookie, &[0, 0], 1).is_ok()
+}
+
+fn cookie_of(ctx: &SockAddrContext) -> u64 {
+    // SAFETY: the helper reads the socket behind the context.
+    unsafe { aya_ebpf::helpers::generated::bpf_get_socket_cookie(ctx.sock_addr.cast()) }
+}
+
+/// Adds the packet's length to its socket's counter, if the socket is
+/// tracked. Always lets the packet through.
+fn count(ctx: &SkBuffContext, direction: usize) -> i32 {
+    // SAFETY: the helper reads the socket behind the buffer.
+    let cookie = unsafe { aya_ebpf::helpers::generated::bpf_get_socket_cookie(ctx.as_ptr()) };
+    let flows = unsafe { &*core::ptr::addr_of!(FLOWS) };
+    if let Some(value) = flows.get_ptr_mut(&cookie) {
+        // SAFETY: the pointer is this CPU's slot, valid for the program.
+        unsafe { (*value)[direction] += u64::from(ctx.len()) };
+    }
+    1
+}
+
+#[cgroup_skb(egress)]
+pub fn ibexwall_egress(ctx: SkBuffContext) -> i32 {
+    count(&ctx, 0)
+}
+
+#[cgroup_skb(ingress)]
+pub fn ibexwall_ingress(ctx: SkBuffContext) -> i32 {
+    count(&ctx, 1)
+}
 
 /// Offset of `linux_binprm.filename`, which the loader reads from the
 /// running kernel's BTF before it attaches `ibexwall_exec_raw`.
@@ -178,13 +229,13 @@ pub fn ibexwall_connect6(ctx: SockAddrContext) -> i32 {
 /// UDP without connect() (DNS, QUIC) goes through sendmsg: the same
 /// verdict, no event per datagram (that would flood the ring buffer).
 #[cgroup_sock_addr(sendmsg4)]
-pub fn ibexwall_sendmsg4(_ctx: SockAddrContext) -> i32 {
-    decide_only()
+pub fn ibexwall_sendmsg4(ctx: SockAddrContext) -> i32 {
+    decide_only(&ctx, 4)
 }
 
 #[cgroup_sock_addr(sendmsg6)]
-pub fn ibexwall_sendmsg6(_ctx: SockAddrContext) -> i32 {
-    decide_only()
+pub fn ibexwall_sendmsg6(ctx: SockAddrContext) -> i32 {
+    decide_only(&ctx, 6)
 }
 
 /// Flow id to the process that made it, for the Ask queue: the packet
@@ -242,11 +293,17 @@ fn mark_for_ask(ctx: &SockAddrContext, pid: u32, cgroup_id: u64) {
     }
 }
 
-fn decide_only() -> i32 {
+fn decide_only(ctx: &SockAddrContext, family: u8) -> i32 {
     let pid = (bpf_get_current_pid_tgid() >> 32) as u32;
     let cgroup_id = unsafe { bpf_get_current_cgroup_id() };
     if verdict_for(pid, cgroup_id) == verdict::BLOCK {
         return 0;
+    }
+    // A datagram socket that never connects is first seen here: one event,
+    // so the loader can tell whose bytes the counters hold.
+    let cookie = cookie_of(ctx);
+    if track(ctx, family, cookie) {
+        let _ = record(ctx, family, cookie);
     }
     ALLOW
 }
@@ -256,7 +313,8 @@ fn decide_only() -> i32 {
 /// verdict the connect hook can act on alone; until the queue lands it
 /// behaves like allow.
 fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
-    let _ = record(ctx, family);
+    let cookie = cookie_of(ctx);
+    let _ = record(ctx, family, cookie);
     let pid = (bpf_get_current_pid_tgid() >> 32) as u32;
     let cgroup_id = unsafe { bpf_get_current_cgroup_id() };
     match verdict_for(pid, cgroup_id) {
@@ -264,12 +322,13 @@ fn decide(ctx: &SockAddrContext, family: u8) -> i32 {
         verdict::ASK => mark_for_ask(ctx, pid, cgroup_id),
         _ => {}
     }
+    track(ctx, family, cookie);
     ALLOW
 }
 
 /// Raw kernel-side fields, exactly as the hook provides them: the IP and
 /// port byte orders are converted in userspace, in one place.
-fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
+fn record(ctx: &SockAddrContext, family: u8, cookie: u64) -> Result<(), i32> {
     let addr = unsafe { &*ctx.sock_addr };
     // The address fields hold the sockaddr's own bytes in memory; on the
     // little-endian BPF target to_ne_bytes reproduces them exactly (the
@@ -297,6 +356,7 @@ fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
         port: u16::from_be((addr.user_port & 0xffff) as u16),
         ip4,
         ip6,
+        cookie,
         exe: [0; EXE_LEN],
     };
     let pid = event.pid;
@@ -307,13 +367,12 @@ fn record(ctx: &SockAddrContext, family: u8) -> Result<(), i32> {
         event.exe = unsafe { *path };
     }
     event.comm = bpf_get_current_comm().unwrap_or([0; 16]);
-    let mut bytes = [0u8; EVENT_LEN];
-    event.write_to(&mut bytes);
     // Best effort by design: a full buffer drops the event, never blocks
-    // the connection.
+    // the connection. The event is written straight into the ring's entry,
+    // so no second copy of it lives on the 512-byte stack.
     let ring = unsafe { &mut *core::ptr::addr_of_mut!(EVENTS) };
     if let Some(mut entry) = ring.reserve_bytes(EVENT_LEN, 0) {
-        entry.copy_from_slice(&bytes);
+        event.write_to((&mut *entry).try_into().expect("the entry is EVENT_LEN long"));
         entry.submit(0);
     }
     Ok(())

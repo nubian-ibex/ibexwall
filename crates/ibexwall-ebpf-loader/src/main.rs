@@ -7,6 +7,7 @@
 
 mod ask;
 mod btf;
+mod traffic;
 
 use std::path::{Path, PathBuf};
 
@@ -67,7 +68,52 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
             .attach(&cgroup_dir, aya::programs::CgroupAttachMode::Single)
             .with_context(|| format!("attaching {program} to {}", cgroup_root.display()))?;
     }
+    attach_counters(&mut ebpf, &cgroup_dir);
     Ok((ebpf, degraded))
+}
+
+/// The byte counting programs (ADR-0053). They only add to a map and let
+/// every packet through; if the kernel refuses them the monitor keeps
+/// working and the screens simply have no volume.
+fn attach_counters(ebpf: &mut aya::Ebpf, cgroup_dir: &std::fs::File) {
+    use aya::programs::CgroupAttachMode;
+    use aya::programs::cgroup_skb::{CgroupSkb, CgroupSkbAttachType};
+    for (name, direction) in [
+        ("ibexwall_egress", CgroupSkbAttachType::Egress),
+        ("ibexwall_ingress", CgroupSkbAttachType::Ingress),
+    ] {
+        let attached = (|| -> Result<()> {
+            let program: &mut CgroupSkb = ebpf
+                .program_mut(name)
+                .with_context(|| format!("{name} not found in the ELF"))?
+                .try_into()?;
+            program.load().with_context(|| format!("loading {name}"))?;
+            program.attach(cgroup_dir, direction, CgroupAttachMode::Single)?;
+            Ok(())
+        })();
+        if let Err(error) = attached {
+            eprintln!("ibexwall-ebpf-loader: byte counting is off: {error:#}");
+            return;
+        }
+    }
+}
+
+/// Sends the bytes each socket moved to the core, every few seconds.
+fn harvest_loop(mut harvest: traffic::Harvest, sink: std::sync::Arc<std::sync::Mutex<Sink>>) {
+    loop {
+        std::thread::sleep(traffic::INTERVAL);
+        let changes = match harvest.read() {
+            Ok(changes) => changes,
+            Err(error) => {
+                eprintln!("ibexwall-ebpf-loader: reading the counters failed: {error:#}");
+                continue;
+            }
+        };
+        let mut sink = sink.lock().expect("lock poisoned");
+        if traffic::lines(&changes).iter().all(|line| sink.send(line)) {
+            harvest.delivered();
+        }
+    }
 }
 
 /// Starts recording the path each program is executed with; `Some` says why
@@ -739,6 +785,7 @@ fn amain() -> Result<()> {
                 port: destination.port,
                 ip4,
                 ip6,
+                cookie: 0,
                 exe: [0; ibexwall_net_common::EXE_LEN],
             };
             // Only the cheap /proc read happens here, while the process is
@@ -786,6 +833,14 @@ fn amain() -> Result<()> {
             .expect("lock poisoned")
             .send(&serde_json::json!({ "meta": "degraded", "reason": reason }).to_string());
     }
+    // Optional: a kernel that refused the programs leaves the map empty.
+    match traffic::Harvest::take(&mut ebpf) {
+        Ok(harvest) => {
+            let to_core = std::sync::Arc::clone(&sink);
+            std::thread::spawn(move || harvest_loop(harvest, to_core));
+        }
+        Err(error) => eprintln!("ibexwall-ebpf-loader: no byte counters: {error:#}"),
+    }
     run(ebpf, &mut cgroups, &mut |sighting| {
         queue_job(&jobs, Job::Event(sighting), &dropped);
     })
@@ -825,6 +880,7 @@ fn describe(sighting: &Sighting, enricher: &mut Enricher) -> serde_json::Value {
         "dst": dst,
         "port": event.port,
         "family": event.family,
+        "cookie": (event.cookie != 0).then_some(event.cookie),
     })
 }
 
@@ -1020,14 +1076,18 @@ impl Sink {
         }
     }
 
-    fn send(&mut self, line: &str) {
+    /// True when the line was written; false when the core is away.
+    fn send(&mut self, line: &str) -> bool {
         match self {
-            Self::Stdout => println!("{line}"),
+            Self::Stdout => {
+                println!("{line}");
+                true
+            }
             Self::Socket { stream, .. } => {
                 use std::io::Write as _;
                 let Some(open) = stream.as_mut() else {
                     // The core is away: the event is lost, not queued.
-                    return;
+                    return false;
                 };
                 let mut bytes = Vec::with_capacity(line.len() + 1);
                 bytes.extend_from_slice(line.as_bytes());
@@ -1036,7 +1096,9 @@ impl Sink {
                     eprintln!("ibexwall-ebpf-loader: lost the core: {error}");
                     // Shutting it down wakes the reader, which reconnects.
                     self.disconnect();
+                    return false;
                 }
+                true
             }
         }
     }
@@ -1057,6 +1119,7 @@ mod tests {
             port: 443,
             ip4: [9, 9, 9, 9],
             ip6: [0; 16],
+            cookie: 0,
             exe: [0; ibexwall_net_common::EXE_LEN],
         }
     }

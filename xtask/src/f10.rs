@@ -19,12 +19,45 @@ use super::vm::Vm;
 /// the built packages are.
 pub(crate) const LIB: &str = r#"
 set -eE
-if command -v dnf >/dev/null; then FAM=rpm
+if command -v dnf >/dev/null || command -v zypper >/dev/null; then FAM=rpm
 elif command -v apt-get >/dev/null; then FAM=deb
 elif command -v pacman >/dev/null; then FAM=arch
 else echo "UNKNOWN PACKAGE FAMILY"; exit 1; fi
 OUT1=/tmp/ibx/out1
 OUT2=/tmp/ibx/out2
+# The rpm tools differ by distro: dnf on Fedora, zypper on openSUSE. A local
+# package file is unsigned, which zypper must be told to accept.
+rpm_install() {
+  if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install --no-recommends --allow-unsigned-rpm "$@"
+  else sudo dnf install -y -q "$@"; fi
+}
+rpm_upgrade() {
+  if command -v zypper >/dev/null; then rpm_install "$@"
+  else sudo dnf upgrade -y -q "$@"; fi
+}
+rpm_remove() {
+  if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet remove "$@"
+  else sudo dnf remove -y -q "$@"; fi
+}
+# openSUSE has no getenforce, and its images may have no resolvectl: the first
+# question is answered from the kernel, the second from the resolver itself.
+selinux_enforcing() { [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 1 ]; }
+dns_query() {
+  if command -v resolvectl >/dev/null 2>&1; then resolvectl query "$1" 2>&1 | head -1; return 0; fi
+  python3 - "$1" <<'PYDNS'
+import socket, struct, sys
+name = sys.argv[1]
+query = struct.pack(">HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0)
+query += b"".join(bytes([len(part)]) + part.encode() for part in name.split(".")) + b"\0"
+query += struct.pack(">HH", 1, 1)
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.settimeout(5)
+sock.sendto(query, ("127.0.0.153", 53))
+reply = sock.recv(512)
+answered = reply[3] & 15 == 0 and struct.unpack(">H", reply[6:8])[0] > 0
+print(name + (": answered" if answered else ": no answer"))
+PYDNS
+}
 # What AppArmor refused, newest last, for a scenario that failed.
 aa_dump() { sudo journalctl --no-pager 2>/dev/null | grep 'apparmor="DENIED"' | grep ibexwall | tail -25 | sed -E 's/.*(operation=)/\1/' | cut -c1-260; }
 # And what SELinux refused.
@@ -66,7 +99,7 @@ rm -rf /tmp/ibx && mkdir -p /tmp/ibx/out1 /tmp/ibx/out2 && tar xzf /tmp/ibx-inpu
 cd /tmp/ibx
 case $FAM in
 rpm)
-  sudo dnf install -y -q rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
+  rpm_install rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
   rpmbuild -bb --quiet --define "_topdir /tmp/ibx/rpmbuild" --define 'prebuilt_stage /tmp/ibx/stage' --define 'selinux_src /tmp/ibx/packaging/selinux' packaging/rpm/ibexwall.spec
   cp rpmbuild/RPMS/*/*.rpm out1/
   rpmbuild -bb --quiet --define "_topdir /tmp/ibx/rpmbuild2" --define 'dist .upg' --define 'prebuilt_stage /tmp/ibx/stage' --define 'selinux_src /tmp/ibx/packaging/selinux' packaging/rpm/ibexwall.spec
@@ -102,7 +135,7 @@ const INSTALL: &str = r#"
 cd /tmp/ibx
 mark_refusals
 case $FAM in
-rpm) sudo dnf install -y -q out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
+rpm) rpm_install out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq ./out1/*.deb >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 arch) sudo pacman -U --noconfirm out1/*.pkg.tar.zst >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 esac
@@ -233,7 +266,7 @@ confined() {
 confined ibexwalld ibexwalld
 # The resolver answers a few queries while it is on.
 if apply_change net.dns --set provider=quad9 --set transport=tls; then
-  for i in 1 2 3; do resolvectl query example.com >/dev/null 2>&1 || true; sleep 1; done
+  for i in 1 2 3; do dns_query example.com >/dev/null 2>&1 || true; sleep 1; done
   confined ibexwall-dns ibexwall-dns
   sudo ibexctl rollback "$TX" >/dev/null 2>&1 || true
 else
@@ -272,7 +305,7 @@ test "$N" = 0 || { echo "THE PROFILES LOGGED $N EVENTS"; exit 1; }
 /// plugins run in their own domains, and an ordinary workload draws no denial.
 /// Skipped where SELinux is not the machine's access control.
 const SELINUX: &str = r#"
-if [ "$(getenforce 2>/dev/null)" != Enforcing ]; then echo "METRIC: SELinux is not enforcing on this machine: skipped"; exit 0; fi
+if ! selinux_enforcing; then echo "METRIC: SELinux is not enforcing on this machine: skipped"; exit 0; fi
 [ "$FAM" = rpm ] && rpm -q ibexwall-selinux >/dev/null 2>&1 || { echo "ibexwall-selinux IS NOT INSTALLED"; exit 1; }
 sudo semodule -l | grep -q '^ibexwall' || { echo "THE MODULE IS NOT LOADED"; exit 1; }
 sudo systemctl restart ibexwalld.service
@@ -297,7 +330,7 @@ domain_of() {
   echo "$CTX" | grep -q ":$2:" || {  echo "$1 IS NOT IN THE $2 DOMAIN ($(ls -Z $(sudo readlink /proc/$PID/exe) | head -1))"; sudo grep -h type=AVC /var/log/audit/audit.log | tail -6 | sed -E "s/.*avc: *//" | cut -c1-320; return 1; }
 }
 if apply_change net.dns --set provider=quad9 --set transport=tls; then
-  for i in 1 2 3; do resolvectl query example.com >/dev/null 2>&1 || true; sleep 1; done
+  for i in 1 2 3; do dns_query example.com >/dev/null 2>&1 || true; sleep 1; done
   domain_of ibexwall-dns.service ibexwall_dns_t
   sudo ibexctl rollback "$TX" >/dev/null 2>&1 || true
 else
@@ -307,7 +340,7 @@ sudo install -d -o ibexwall-mcp -m 0700 /var/lib/ibexwall-mcp
 sudo restorecon -R /var/lib/ibexwall-mcp
 # The MCP server, as an assistant's client would start it, answers a request.
 # The domain it starts in is what the policy computes for init starting it.
-EXEC=$(selinuxexeccon /usr/bin/ibexwall-mcp system_u:system_r:init_t:s0 2>&1)
+EXEC=$(sudo selinuxexeccon /usr/bin/ibexwall-mcp system_u:system_r:init_t:s0 2>&1)
 echo "METRIC: ibexwall-mcp would start as $EXEC"
 echo "$EXEC" | grep -q ':ibexwall_mcp_t:' || { echo "THE MCP SERVER WOULD NOT START IN ITS DOMAIN"; exit 1; }
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"s1","version":"1"}}}' > /tmp/s1-in
@@ -368,7 +401,7 @@ echo "notes: ssh, sysctl and dns say what they found"
 # F3: Secure DNS through the packaged resolver, a real query, then undone.
 apply_change net.dns --set provider=quad9 --set transport=tls
 systemctl is-active --quiet ibexwall-dns.service || { echo "THE PACKAGED RESOLVER IS NOT UP"; exit 1; }
-Q=$(resolvectl query example.com 2>&1 | head -1)
+Q=$(dns_query example.com)
 echo "$Q" | grep -q "example.com" || { echo "THE RESOLVER DID NOT ANSWER: $Q"; exit 1; }
 sudo ibexctl rollback "$TX" >/dev/null
 if systemctl is-active --quiet ibexwall-dns.service; then echo "THE RESOLVER STAYED UP AFTER THE ROLLBACK"; exit 1; fi
@@ -378,7 +411,8 @@ echo "dns: the resolver answered and was undone"
 # state directory is created with the right owner, and the right label where
 # the machine uses SELinux.
 sudo install -d -o ibexwall-mcp -m 0700 /var/lib/ibexwall-mcp
-command -v restorecon >/dev/null 2>&1 && sudo restorecon -R /var/lib/ibexwall-mcp || true
+# Not on the plain user's PATH on openSUSE, where sbin is for root only.
+if sudo sh -c 'command -v restorecon' >/dev/null 2>&1; then sudo restorecon -R /var/lib/ibexwall-mcp; fi
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"s2","version":"1"}}}' > /tmp/s2-in
 cat /tmp/s2-in | sudo systemd-run --wait --pipe -q -p User=ibexwall-mcp -p SupplementaryGroups=ibexwall-assistants /usr/bin/ibexwall-mcp --client s2 --state-dir /var/lib/ibexwall-mcp 2>/dev/null | grep -q '"result"' || { echo "THE MCP SERVER DID NOT ANSWER"; exit 1; }
 echo "assistant: the packaged MCP server answered an initialize"
@@ -395,7 +429,12 @@ echo "METRIC: smoke of F2, F3, F7, F8 and the engine's books, all through the in
 const SCANS: &str = r#"
 set -e
 case $FAM in
-rpm) sudo dnf install -y -q nmap rkhunter clamav yara openscap-scanner scap-security-guide >/dev/null ;;
+rpm)
+  # openSUSE names the scanner openscap-utils, and Leap 16 does not package nmap.
+  if command -v zypper >/dev/null; then rpm_install rkhunter clamav yara openscap-utils scap-security-guide >/dev/null
+  else rpm_install rkhunter clamav yara openscap-scanner scap-security-guide >/dev/null; fi
+  rpm_install nmap >/dev/null 2>&1 || true
+  ;;
 deb) sudo apt-get -o DPkg::Lock::Timeout=600 update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends nmap rkhunter clamav yara openscap-scanner >/dev/null ;;
 arch) sudo pacman -Sy --noconfirm --needed nmap rkhunter clamav yara >/dev/null ;;
 esac
@@ -405,7 +444,7 @@ mkdir -p /tmp/ibx-av && printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-
 sudo mkdir -p /var/lib/clamav
 echo "44d88612fea8a8f36de82e1278abb02f:68:Eicar-Test-Signature" | sudo tee /var/lib/clamav/ibexwall-eicar.hdb >/dev/null
 trap 'sudo rm -f /var/lib/clamav/ibexwall-eicar.hdb' EXIT
-if command -v setsebool >/dev/null 2>&1; then sudo setsebool antivirus_can_scan_system on 2>/dev/null || true; fi
+if sudo sh -c 'command -v setsebool' >/dev/null 2>&1; then sudo setsebool antivirus_can_scan_system on 2>/dev/null || true; fi
 SINCE=$(date '+%F %T')
 
 # scan PLUGIN UNIT REPORT [--set ...]
@@ -423,8 +462,15 @@ scan() {
   sudo ibexctl rollback "$TX" >/dev/null || { echo "THE SCAN WAS NOT UNDONE: $PLUGIN"; exit 1; }
   echo "scanned: $PLUGIN"
 }
-EXPECT=exposure.tcp.22
-scan net.exposure ibexwall-exposure-scan.service /var/lib/ibexwall/exposure/nmap.xml
+if [ -x /usr/bin/nmap ]; then
+  EXPECT=exposure.tcp.22
+  scan net.exposure ibexwall-exposure-scan.service /var/lib/ibexwall/exposure/nmap.xml
+else
+  # Not packaged here: the check says so and names the install command.
+  sudo ibexctl plugins enable net.exposure >/dev/null
+  sudo ibexctl check net.exposure --json 2>/dev/null | grep -q detect-exposure-none || { echo "THE CHECK DOES NOT SAY NMAP IS MISSING"; exit 1; }
+  echo "METRIC: nmap is not packaged on this machine: the exposure scan is skipped, and the check says why"
+fi
 EXPECT=detect-rootkit-scanned
 scan endpoint.rootkit ibexwall-rootkit-scan.service /var/lib/ibexwall/rootkit/scan.out
 EXPECT=/tmp/ibx-av/eicar.com
@@ -433,7 +479,7 @@ if [ $FAM = rpm ]; then
   EXPECT=detect-openscap-scanned
   scan system.openscap ibexwall-openscap-scan.service /var/lib/ibexwall/openscap/results.xml
 fi
-if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce)" = Enforcing ]; then
+if selinux_enforcing; then
   N=$(sudo journalctl --since "$SINCE" -o cat _TRANSPORT=audit | grep '^AVC' | grep -c 'ibexwall' || true)
   [ "$N" = 0 ] || { echo "THE SCANS DREW $N AVC EVENTS"; sudo journalctl --since "$SINCE" -o cat _TRANSPORT=audit | grep '^AVC' | grep ibexwall | sort -u | head -12; exit 1; }
 fi
@@ -488,7 +534,7 @@ const UPGRADE: &str = r#"
 cd /tmp/ibx
 BEFORE=$(systemctl show ibexwalld.service -p ActiveEnterTimestampMonotonic --value)
 case $FAM in
-rpm) sudo dnf upgrade -y -q out2/*.rpm >/tmp/upgrade.log 2>&1 || { tail -20 /tmp/upgrade.log; exit 1; } ;;
+rpm) rpm_upgrade out2/*.rpm >/tmp/upgrade.log 2>&1 || { tail -20 /tmp/upgrade.log; exit 1; } ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq ./out2/*.deb >/tmp/upgrade.log 2>&1 || { tail -20 /tmp/upgrade.log; exit 1; } ;;
 arch) sudo pacman -U --noconfirm out2/*.pkg.tar.zst >/tmp/upgrade.log 2>&1 || { tail -20 /tmp/upgrade.log; exit 1; } ;;
 esac
@@ -520,7 +566,7 @@ const REMOVE: &str = r#"
 cd /tmp/ibx
 mark_refusals
 case $FAM in
-rpm) sudo dnf remove -y -q ibexwall ibexwall-desktop ibexwall-mcp >/tmp/remove.log 2>&1 || { tail -20 /tmp/remove.log; exit 1; } ;;
+rpm) rpm_remove ibexwall ibexwall-desktop ibexwall-mcp >/tmp/remove.log 2>&1 || { tail -20 /tmp/remove.log; exit 1; } ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq ibexwall ibexwall-desktop ibexwall-mcp >/tmp/remove.log 2>&1 || { tail -20 /tmp/remove.log; exit 1; } ;;
 arch) sudo pacman -Rns --noconfirm ibexwall-mcp ibexwall-desktop ibexwall >/tmp/remove.log 2>&1 || { tail -20 /tmp/remove.log; exit 1; } ;;
 esac
@@ -664,11 +710,11 @@ pub fn run_selinux_build(vm: &Vm, workspace: &Path, install: &str) -> Result<()>
     pipe_file(vm, &tar, "cat > /tmp/selinux-src.tar.gz")?;
     let script = r#"
 set -e
-sudo dnf install -y -q selinux-policy-devel >/dev/null
+if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install selinux-policy-devel >/dev/null; else sudo dnf install -y -q selinux-policy-devel >/dev/null; fi
 rm -rf /tmp/sel && mkdir /tmp/sel && tar xzf /tmp/selinux-src.tar.gz -C /tmp/sel && cd /tmp/sel/selinux
 make -f /usr/share/selinux/devel/Makefile ibexwall.pp 2>&1 | tail -40 | sed 's/^/METRIC: /'
 test -f ibexwall.pp && echo METRIC: BUILT
-echo METRIC: $(getenforce)
+echo METRIC: enforcing=$(cat /sys/fs/selinux/enforce 2>/dev/null || echo off)
 "#;
     let ok = run_script(vm, "selinux module builds", script);
     if ok {

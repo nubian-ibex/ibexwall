@@ -83,6 +83,17 @@ const DISTROS: &[Distro] = &[
         }),
     },
     Distro {
+        id: "opensuse",
+        // Leap 16: zypper, and the same polkit and python the others need.
+        install: "sudo zypper --non-interactive install polkit python3",
+        image: Some(Image {
+            base_url: "https://download.opensuse.org/distribution/leap/16.0/appliances",
+            file: "Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2",
+            sums_file: "Leap-16.0-Minimal-VM.x86_64-Cloud.qcow2.sha256",
+            hasher: "sha256sum",
+        }),
+    },
+    Distro {
         id: "arch",
         install: "sudo pacman -Syu --noconfirm --needed --ignore linux --ignore linux-headers polkit python",
         image: Some(Image {

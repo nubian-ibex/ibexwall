@@ -65,10 +65,31 @@ fn generate_test_bundle(workspace: &Path) -> Result<(PathBuf, String)> {
 
 pub(crate) const LIB: &str = r#"
 set -eE
-if command -v dnf >/dev/null; then FAM=rpm
+if command -v dnf >/dev/null || command -v zypper >/dev/null; then FAM=rpm
 elif command -v apt-get >/dev/null; then FAM=deb
 elif command -v pacman >/dev/null; then FAM=arch
 else echo "UNKNOWN PACKAGE FAMILY"; exit 1; fi
+# A name asked of the IbexWall resolver itself: resolvectl is not on every
+# machine (openSUSE uses NetworkManager's own DNS).
+dns_query() {
+  if command -v resolvectl >/dev/null 2>&1; then resolvectl query "$1" 2>&1 | head -1; return 0; fi
+  python3 - "$1" <<'PYDNS'
+import socket, struct, sys
+name = sys.argv[1]
+query = struct.pack(">HHHHHH", 0x1234, 0x0100, 1, 0, 0, 0)
+query += b"".join(bytes([len(part)]) + part.encode() for part in name.split(".")) + b"\0"
+query += struct.pack(">HH", 1, 1)
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.settimeout(5)
+sock.sendto(query, ("127.0.0.153", 53))
+sock.recv(512)
+PYDNS
+}
+# dnf on Fedora, zypper on openSUSE (a local file is unsigned there).
+rpm_install() {
+  if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install --no-recommends --allow-unsigned-rpm "$@"
+  else sudo dnf install -y -q "$@"; fi
+}
 "#;
 
 pub(crate) const BUILD: &str = r#"
@@ -76,7 +97,7 @@ rm -rf /tmp/ibx && mkdir -p /tmp/ibx/out1 && tar xzf /tmp/ibx-input.tar.gz -C /t
 cd /tmp/ibx
 case $FAM in
 rpm)
-  sudo dnf install -y -q rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
+  rpm_install rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
   rpmbuild -bb --quiet --define "_topdir /tmp/ibx/rpmbuild" --define 'prebuilt_stage /tmp/ibx/stage' --define 'selinux_src /tmp/ibx/packaging/selinux' packaging/rpm/ibexwall.spec
   cp rpmbuild/RPMS/*/*.rpm out1/
   ;;
@@ -98,7 +119,7 @@ echo "METRIC: built $(ls out1 | wc -l) packages ($FAM)"
 pub(crate) const INSTALL: &str = r#"
 cd /tmp/ibx
 case $FAM in
-rpm) sudo dnf install -y -q out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
+rpm) rpm_install out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq ./out1/*.deb >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 arch) sudo pacman -U --noconfirm out1/*.pkg.tar.zst >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 esac

@@ -19,10 +19,15 @@ use super::vm::Vm;
 /// through the packaged daemon.
 const LIB: &str = r#"
 set -eE
-if command -v dnf >/dev/null; then FAM=rpm
+if command -v dnf >/dev/null || command -v zypper >/dev/null; then FAM=rpm
 elif command -v apt-get >/dev/null; then FAM=deb
 elif command -v pacman >/dev/null; then FAM=arch
 else echo "UNKNOWN PACKAGE FAMILY"; exit 1; fi
+# dnf on Fedora, zypper on openSUSE (a local file is unsigned there).
+rpm_install() {
+  if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install --no-recommends --allow-unsigned-rpm "$@"
+  else sudo dnf install -y -q "$@"; fi
+}
 # The first `{` after any banner text is the JSON reply.
 first_json() { python3 -c 'import json,sys;t=sys.stdin.read();print(json.JSONDecoder().raw_decode(t[t.find("{"):])[0])'; }
 change() {
@@ -46,7 +51,7 @@ rm -rf /tmp/ibx && mkdir -p /tmp/ibx/out1 && tar xzf /tmp/ibx-input.tar.gz -C /t
 cd /tmp/ibx
 case $FAM in
 rpm)
-  sudo dnf install -y -q rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
+  rpm_install rpm-build systemd-rpm-macros selinux-policy-devel make >/dev/null
   rpmbuild -bb --quiet --define "_topdir /tmp/ibx/rpmbuild" --define 'prebuilt_stage /tmp/ibx/stage' --define 'selinux_src /tmp/ibx/packaging/selinux' packaging/rpm/ibexwall.spec
   cp rpmbuild/RPMS/*/*.rpm out1/
   ;;
@@ -70,7 +75,7 @@ echo "METRIC: built $(ls out1 | wc -l) packages ($FAM)"
 const INSTALL: &str = r#"
 cd /tmp/ibx
 case $FAM in
-rpm) sudo dnf install -y -q out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
+rpm) rpm_install out1/*.rpm >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq ./out1/*.deb >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 arch) sudo pacman -U --noconfirm out1/*.pkg.tar.zst >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; } ;;
 esac

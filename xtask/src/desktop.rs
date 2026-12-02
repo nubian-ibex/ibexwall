@@ -295,7 +295,7 @@ NAME=$(sudo sh -c 'grep -hv "^#" /var/lib/ibexwall-dns/blocklists/hagezi-light.l
 before=$(blocked)
 after=$before
 for _ in $(seq 1 20); do
-  resolvectl query "$NAME" >/dev/null 2>&1 || true
+  dns_query "$NAME" >/dev/null 2>&1 || true
   sleep 1
   after=$(blocked)
   [ "$after" -gt "$before" ] && break
@@ -337,7 +337,7 @@ for change in "quad9 hagezi-light" "cloudflare hagezi-pro" "adguard hagezi-light
   if echo "$OUT" | grep -q pending_confirm; then sudo ibexctl confirm "$TX" >/dev/null; fi
 done
 case $FAM in
-rpm) sudo dnf remove -y ibexwall ibexwall-desktop ibexwall-mcp ibexwall-selinux >/tmp/remove.log 2>&1 ;;
+rpm) if command -v zypper >/dev/null; then sudo zypper --non-interactive remove ibexwall ibexwall-desktop ibexwall-mcp ibexwall-selinux; else sudo dnf remove -y ibexwall ibexwall-desktop ibexwall-mcp ibexwall-selinux; fi >/tmp/remove.log 2>&1 ;;
 deb) sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y ibexwall ibexwall-desktop ibexwall-mcp ibexwall-apparmor >/tmp/remove.log 2>&1 ;;
 arch) sudo pacman -Rns --noconfirm ibexwall-mcp ibexwall-desktop ibexwall >/tmp/remove.log 2>&1 ;;
 esac

@@ -25,7 +25,10 @@ describe('Apps screen', () => {
     expect(within(list).getByText('Firefox')).toBeVisible();
     expect(within(list).getByText('Telegram')).toBeVisible();
     expect(within(list).getAllByText('Flatpak').length).toBe(2);
-    expect(within(list).getByText('24 destinations · 412 connections')).toBeVisible();
+    // The volume of the last 24 hours follows the counts.
+    expect(
+      within(list).getByText('24 destinations · 412 connections · 450 MB in 24 h'),
+    ).toBeVisible();
     // Telegram and the downloaded script were first seen minutes ago.
     expect(within(list).getAllByText('New').length).toBe(2);
     expect(screen.getByText('All · 6')).toBeVisible();
@@ -62,6 +65,21 @@ describe('Apps screen', () => {
     expect(screen.getByText('142.250.80.46')).toBeVisible();
     expect(screen.getByText(/no domain known/i)).toBeVisible();
     expect(screen.getByText('Package: firefox')).toBeVisible();
+  });
+
+  it('draws what an app moved in the last 24 hours, and says when nothing was counted', async () => {
+    await open();
+    await fireEvent.click(await screen.findByRole('button', { name: /details for firefox/i }));
+    const chart = await screen.findByRole('img', { name: /data received and sent/i });
+    expect(chart.querySelectorAll('rect.received').length).toBeGreaterThan(0);
+    expect(chart.querySelectorAll('rect.sent').length).toBeGreaterThan(0);
+    expect(screen.getByText('Received 412 MB')).toBeVisible();
+    expect(screen.getByText('Sent 38.4 MB')).toBeVisible();
+    expect(screen.getByText(/headers included/i)).toBeVisible();
+
+    await fireEvent.click(screen.getByRole('button', { name: /details for curl/i }));
+    expect(await screen.findByText('Nothing counted in the last 24 hours.')).toBeVisible();
+    expect(screen.queryByRole('img', { name: /data received and sent/i })).toBeNull();
   });
 
   it('offers every mode while the monitor runs, and applies the one chosen', async () => {
@@ -114,7 +132,7 @@ describe('Apps screen', () => {
     await open();
     expect(await screen.findByRole('heading', { level: 1, name: 'Apps e rede' })).toBeVisible();
     expect(screen.getByText('1 destino · 1 conexão')).toBeVisible();
-    expect(screen.getByText('24 destinos · 412 conexões')).toBeVisible();
+    expect(screen.getByText('24 destinos · 412 conexões · 450 MB em 24 h')).toBeVisible();
     expect(screen.getByRole('button', { name: /conectados agora/i })).toBeVisible();
   });
 

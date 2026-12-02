@@ -3,6 +3,7 @@
 // design work use the fixture implementation.
 import type {
   AppDestination,
+  TrafficPoint,
   RestorePoint,
   RestorePointPlanEntry,
   SystemSnapshotStatus,
@@ -116,6 +117,8 @@ export interface Transport {
     apps: { key: string; kind: string; id: string; exe_path?: string | null }[],
   ): Promise<AppDisplay[]>;
   getAppDestinations(app: string): Promise<AppDestination[]>;
+  /** What an app sent and received, in steps of 15 minutes up to 48 hours (an hour beyond). */
+  getAppTraffic(app: string, hours: number): Promise<TrafficPoint[]>;
   setAppMode(app: string, mode: string): Promise<void>;
   setDefaultMode(mode: string): Promise<void>;
   /** Connections held in Ask mode, oldest first. */

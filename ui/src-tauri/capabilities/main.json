@@ -11,6 +11,7 @@
     "allow-list-apps",
     "allow-get-firewall",
     "allow-get-app-destinations",
+    "allow-get-app-traffic",
     "allow-set-app-mode",
     "allow-set-default-mode",
     "allow-list-prompts",

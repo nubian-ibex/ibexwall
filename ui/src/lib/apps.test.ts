@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { AppEntry } from '../gen/contracts';
 import {
   canBlock,
+  chartBars,
   counts,
   displayName,
   filterApps,
+  formatBytes,
   initialOf,
   isActive,
   isNew,
   kindKey,
   modeAvailable,
   unavailableKey,
+  volumeOf,
 } from './apps';
 
 const NOW = new Date('2026-11-03T12:00:00Z');
@@ -132,5 +135,54 @@ describe('kinds, filters and search', () => {
     for (const kind of ['snap', 'cli', 'system_service', 'container', 'desktop_app']) {
       expect(canBlock(app({ kind }))).toBe(false);
     }
+  });
+});
+
+describe('traffic volume', () => {
+  it('writes bytes in decimal units, in the language of the person', () => {
+    expect(formatBytes(0, 'en')).toBe('0 byte');
+    expect(formatBytes(999, 'en')).toBe('999 byte');
+    expect(formatBytes(1_500, 'en')).toBe('1.5 kB');
+    expect(formatBytes(412_000_000, 'en')).toBe('412 MB');
+    expect(formatBytes(1_500_000_000, 'pt-BR')).toBe('1,5 GB');
+    expect(formatBytes(-5, 'en')).toBe('0 byte');
+    // Past the largest unit it stays in terabytes.
+    expect(formatBytes(3e15, 'en')).toBe('3,000 TB');
+  });
+
+  it('sums both ways, and counts an app the kernel never counted as zero', () => {
+    expect(volumeOf(app({ sent_24h: 5, received_24h: 7 }))).toBe(12);
+    expect(volumeOf(app({}))).toBe(0);
+  });
+
+  const point = (sent: number, received: number) => ({
+    start: '2026-11-03T12:00:00Z',
+    sent,
+    received,
+  });
+
+  it('scales the bars to the busiest step, received below and sent above', () => {
+    const { bars, peak } = chartBars([point(0, 0), point(50, 50), point(0, 100)], 30, 10);
+    expect(peak).toBe(100);
+    expect(bars).toHaveLength(3);
+    expect(bars[0]!.receivedHeight + bars[0]!.sentHeight).toBe(0);
+    expect(bars[1]).toMatchObject({ receivedHeight: 5, sentHeight: 5, receivedY: 5, sentY: 0 });
+    expect(bars[2]).toMatchObject({ receivedHeight: 10, sentHeight: 0, receivedY: 0 });
+    expect(bars.map((bar) => bar.x)).toEqual([0, 10, 20]);
+  });
+
+  it('keeps a trickle visible and never draws outside the chart', () => {
+    const { bars } = chartBars([point(1, 0), point(0, 1_000_000)], 20, 40);
+    expect(bars[0]!.sentHeight).toBe(1);
+    for (const bar of bars) {
+      expect(bar.sentY).toBeGreaterThanOrEqual(0);
+      expect(bar.receivedY + bar.receivedHeight).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('draws nothing for no points and flat bars for no traffic', () => {
+    expect(chartBars([], 20, 40)).toEqual({ bars: [], peak: 0 });
+    const flat = chartBars([point(0, 0), point(0, 0)], 20, 40);
+    expect(flat.bars.every((bar) => bar.receivedHeight === 0 && bar.sentHeight === 0)).toBe(true);
   });
 });

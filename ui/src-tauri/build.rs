@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "list_apps",
     "get_firewall",
     "get_app_destinations",
+    "get_app_traffic",
     "set_app_mode",
     "set_default_mode",
     "list_prompts",

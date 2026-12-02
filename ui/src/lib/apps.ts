@@ -1,6 +1,6 @@
 // Pure helpers for the Apps and network screen. Everything here treats the
 // strings it receives (names, paths, domains) as untrusted display text.
-import type { AppEntry } from '../gen/contracts';
+import type { AppEntry, TrafficPoint } from '../gen/contracts';
 
 export type AppFilter = 'all' | 'active' | 'new';
 
@@ -150,4 +150,67 @@ export function unavailableKey(
 /** Blocking is only offered where it works: Flatpak, system-wide. */
 export function canBlock(app: AppEntry): boolean {
   return app.kind === 'flatpak';
+}
+
+const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const;
+
+/** "412 MB": decimal units, as network counters give them, in the person's language. */
+export function formatBytes(bytes: number, locale: string): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1000 && unit < BYTE_UNITS.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: BYTE_UNITS[unit],
+    unitDisplay: 'short',
+    maximumFractionDigits: unit === 0 || value >= 100 ? 0 : 1,
+  }).format(value);
+}
+
+/** What the app moved in the last 24 hours, both ways. */
+export function volumeOf(app: AppEntry): number {
+  return (app.sent_24h ?? 0) + (app.received_24h ?? 0);
+}
+
+export interface Bar {
+  x: number;
+  width: number;
+  receivedY: number;
+  receivedHeight: number;
+  sentY: number;
+  sentHeight: number;
+}
+
+/**
+ * The bars of a chart `width` by `height`, one per point, received below
+ * and sent above, scaled to the busiest step. A step that moved something
+ * is at least one unit tall, so a trickle does not vanish.
+ */
+export function chartBars(
+  points: TrafficPoint[],
+  width: number,
+  height: number,
+): { bars: Bar[]; peak: number } {
+  const peak = points.reduce((most, point) => Math.max(most, point.sent + point.received), 0);
+  if (points.length === 0) return { bars: [], peak };
+  const slot = width / points.length;
+  const barWidth = Math.max(slot - 1, 1);
+  const tall = (bytes: number) =>
+    peak === 0 || bytes === 0 ? 0 : Math.max((bytes / peak) * height, 1);
+  const bars = points.map((point, index) => {
+    const receivedHeight = Math.min(tall(point.received), height);
+    const sentHeight = Math.min(tall(point.sent), height - receivedHeight);
+    return {
+      x: index * slot,
+      width: barWidth,
+      receivedY: height - receivedHeight,
+      receivedHeight,
+      sentY: height - receivedHeight - sentHeight,
+      sentHeight,
+    };
+  });
+  return { bars, peak };
 }

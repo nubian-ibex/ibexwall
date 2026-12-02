@@ -2,6 +2,7 @@
 // client). Errors arrive as { code, parameters } and become TransportError.
 import type {
   AppDestination,
+  TrafficPoint,
   FirewallState,
   DnsStatus,
   Finding,
@@ -86,6 +87,10 @@ export class TauriTransport implements Transport {
 
   getAppDestinations(app: string) {
     return unwrapped<AppDestination[]>('get_app_destinations', 'destinations', { app });
+  }
+
+  getAppTraffic(app: string, hours: number) {
+    return unwrapped<TrafficPoint[]>('get_app_traffic', 'points', { app, hours });
   }
 
   async setAppMode(app: string, mode: string): Promise<void> {

@@ -115,6 +115,13 @@ async fn get_app_destinations(app: String) -> Result<Value, Value> {
 }
 
 #[tauri::command]
+async fn get_app_traffic(app: String, hours: i64) -> Result<Value, Value> {
+    core("GetAppTraffic", json!({ "app": app, "hours": hours }))
+        .await
+        .map_err(|e| err_text(&e))
+}
+
+#[tauri::command]
 async fn set_app_mode(app: String, mode: String) -> Result<Value, Value> {
     core("SetAppMode", json!({ "app": app, "mode": mode }))
         .await
@@ -423,6 +430,7 @@ pub fn run() {
             list_apps,
             get_firewall,
             get_app_destinations,
+            get_app_traffic,
             set_app_mode,
             set_default_mode,
             list_prompts,

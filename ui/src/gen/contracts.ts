@@ -212,6 +212,7 @@ export interface AllContracts {
   StateFile?: StateFile;
   SystemSnapshot?: SystemSnapshot;
   SystemSnapshotStatus?: SystemSnapshotStatus;
+  TrafficPoint?: TrafficPoint;
   Transaction?: Transaction;
   TransactionState?: TransactionState;
   Ui?: Ui;
@@ -257,6 +258,13 @@ export interface AppEntry {
    */
   mode: string;
   package?: string | null;
+  received_24h?: number;
+  /**
+   * Bytes the app sent and received in the last 24 hours, IP headers
+   * included, as an interface counter would. Zero when the kernel does
+   * not count them.
+   */
+  sent_24h?: number;
 }
 /**
  * A person's attestation that an organizational control holds.
@@ -910,6 +918,17 @@ export interface SystemSnapshotStatus {
    * Why they cannot be taken, when they cannot.
    */
   reason?: string | null;
+}
+/**
+ * What a program moved in one step of a chart.
+ */
+export interface TrafficPoint {
+  received: number;
+  sent: number;
+  /**
+   * Where the step starts.
+   */
+  start: string;
 }
 /**
  * A transaction (apply) of a plan.

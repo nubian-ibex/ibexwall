@@ -353,7 +353,16 @@ apps-block-start = Block network access
 apps-block-enable-failed = Could not turn on the Flatpak network plugin.
 apps-block-unavailable = Blocking is not available on this system.
 apps-block-other = Blocking a single app arrives with the firewall, in a later version.
-apps-privacy = Everything shown stays on this computer. Only counts and times are kept, never what was sent.
+apps-volume = { $size } in 24 h
+apps-traffic-title = Use in the last 24 hours
+apps-traffic-label = Data received and sent by this app in the last 24 hours, every 15 minutes
+apps-traffic-received = Received { $size }
+apps-traffic-sent = Sent { $size }
+apps-traffic-none = Nothing counted in the last 24 hours.
+apps-traffic-from = 24 hours ago
+apps-traffic-now = Now
+apps-traffic-note = Counts what crosses the network, headers included, as a network counter does. Connections an app accepts and traffic inside this computer are not counted.
+apps-privacy = Everything shown stays on this computer. Only counts, times and totals of bytes are kept, never what was sent.
 
 nav-firewall = Firewall
 firewall-title = Firewall

@@ -353,7 +353,16 @@ apps-block-start = Bloquear el acceso a la red
 apps-block-enable-failed = No se pudo activar el plugin de red de Flatpak.
 apps-block-unavailable = El bloqueo no está disponible en este sistema.
 apps-block-other = El bloqueo de una sola aplicación llegará con el cortafuegos, en una versión posterior.
-apps-privacy = Todo lo que se muestra se queda en este equipo. Solo se guardan recuentos y horas, nunca lo que se envió.
+apps-volume = { $size } en 24 h
+apps-traffic-title = Uso en las últimas 24 horas
+apps-traffic-label = Datos recibidos y enviados por esta app en las últimas 24 horas, cada 15 minutos
+apps-traffic-received = Recibido { $size }
+apps-traffic-sent = Enviado { $size }
+apps-traffic-none = No se contó nada en las últimas 24 horas.
+apps-traffic-from = Hace 24 horas
+apps-traffic-now = Ahora
+apps-traffic-note = Cuenta lo que cruza la red, cabeceras incluidas, como un contador de red. Las conexiones que una app acepta y el tráfico dentro de este equipo no se cuentan.
+apps-privacy = Todo lo que se muestra se queda en este equipo. Solo se guardan recuentos, horas y totales de bytes, nunca lo que se envió.
 
 nav-firewall = Cortafuegos
 firewall-title = Cortafuegos

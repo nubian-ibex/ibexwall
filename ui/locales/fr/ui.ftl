@@ -353,7 +353,16 @@ apps-block-start = Bloquer l'accès réseau
 apps-block-enable-failed = Impossible d'activer le plugin réseau Flatpak.
 apps-block-unavailable = Le blocage n'est pas disponible sur ce système.
 apps-block-other = Le blocage d'une seule application arrivera avec le pare-feu, dans une version ultérieure.
-apps-privacy = Tout ce qui est affiché reste sur cet ordinateur. Seuls les nombres et les heures sont conservés, jamais ce qui a été envoyé.
+apps-volume = { $size } en 24 h
+apps-traffic-title = Utilisation des dernières 24 heures
+apps-traffic-label = Données reçues et envoyées par cette application ces dernières 24 heures, toutes les 15 minutes
+apps-traffic-received = Reçu { $size }
+apps-traffic-sent = Envoyé { $size }
+apps-traffic-none = Rien n'a été compté ces dernières 24 heures.
+apps-traffic-from = Il y a 24 heures
+apps-traffic-now = Maintenant
+apps-traffic-note = Compte ce qui traverse le réseau, en-têtes inclus, comme un compteur réseau. Les connexions qu'une application accepte et le trafic à l'intérieur de cet ordinateur ne sont pas comptés.
+apps-privacy = Tout ce qui est affiché reste sur cet ordinateur. Seuls les nombres, les heures et les totaux d'octets sont conservés, jamais ce qui a été envoyé.
 
 nav-firewall = Pare-feu
 firewall-title = Pare-feu

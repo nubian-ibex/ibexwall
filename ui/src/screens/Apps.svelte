@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { AppDestination, AppEntry } from '../gen/contracts';
+  import type { AppDestination, AppEntry, TrafficPoint } from '../gen/contracts';
   import { app } from '../lib/app.svelte';
   import {
     canBlock,
     counts,
     displayName,
     filterApps,
+    formatBytes,
     initialOf,
     isNew,
     kindKey,
     unavailableKey,
+    volumeOf,
     type AppDisplays,
     type AppFilter,
     type NetMode,
@@ -21,6 +23,7 @@
   import Button from '../components/Button.svelte';
   import ChangeFlow from '../components/ChangeFlow.svelte';
   import StateMessage from '../components/StateMessage.svelte';
+  import TrafficChart from '../components/TrafficChart.svelte';
 
   const BLOCK_PLUGIN = 'apps.flatpak-network';
   const POLL_MS = 5000;
@@ -36,6 +39,8 @@
   let filter = $state<AppFilter>('all');
   let selectedKey = $state<string | null>(null);
   let destinations = $state<AppDestination[] | null>(null);
+  // The last 24 hours of the selected app, 15 minutes at a time.
+  let traffic = $state<TrafficPoint[] | null>(null);
   let blocking = $state(false);
   let blockBusy = $state(false);
   let blockFailure = $state(false);
@@ -74,10 +79,20 @@
     }
   }
 
+  async function loadTraffic(key: string) {
+    try {
+      const points = await app.transport.getAppTraffic(key, 24);
+      if (key === selectedKey) traffic = points;
+    } catch {
+      if (key === selectedKey) traffic = [];
+    }
+  }
+
   async function load() {
     try {
       listing = { status: 'ready', data: await app.transport.listApps() };
       void loadDisplays(listing.data.apps);
+      if (selectedKey !== null) void loadTraffic(selectedKey);
     } catch (error) {
       listing = {
         status: 'error',
@@ -108,9 +123,11 @@
   $effect(() => {
     const key = selectedKey;
     destinations = null;
+    traffic = null;
     blocking = false;
     blockFailure = false;
     if (key === null) return;
+    void loadTraffic(key);
     let current = true;
     void app.transport
       .getAppDestinations(key)
@@ -260,6 +277,9 @@
                         destinations: entry.destinations,
                         connections: entry.connections,
                       })}
+                      {#if volumeOf(entry) > 0}
+                        · {t('apps-volume', { size: formatBytes(volumeOf(entry), i18n.locale) })}
+                      {/if}
                     </span>
                     {#if entry.exe_path}
                       <span class="muted small mono path" title={entry.exe_path}
@@ -325,6 +345,32 @@
               {t('apps-last-activity', { when: relativeTime(selected.last_seen, i18n.locale) })}
             </li>
           </ul>
+
+          <h3 class="eyebrow">{t('apps-traffic-title')}</h3>
+          {#if traffic === null}
+            <p class="muted" role="status">{t('state-loading')}</p>
+          {:else if volumeOf(selected) === 0}
+            <p class="muted">{t('apps-traffic-none')}</p>
+          {:else}
+            <TrafficChart points={traffic} label={t('apps-traffic-label')} />
+            <div class="axis muted small">
+              <span>{t('apps-traffic-from')}</span>
+              <span>{t('apps-traffic-now')}</span>
+            </div>
+            <p class="legend small">
+              <span class="item">
+                <span class="key received"></span>
+                {t('apps-traffic-received', {
+                  size: formatBytes(selected.received_24h ?? 0, i18n.locale),
+                })}
+              </span>
+              <span class="item">
+                <span class="key sent"></span>
+                {t('apps-traffic-sent', { size: formatBytes(selected.sent_24h ?? 0, i18n.locale) })}
+              </span>
+            </p>
+            <p class="muted small">{t('apps-traffic-note')}</p>
+          {/if}
 
           <h3 class="eyebrow">{t('apps-where')}</h3>
           {#if destinations === null}
@@ -643,6 +689,34 @@
     font-size: 12px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+  .axis {
+    display: flex;
+    justify-content: space-between;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    margin: 0;
+  }
+  .key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .key.received {
+    background: var(--primary-strong);
+  }
+  .key.sent {
+    background: var(--info);
+  }
+  .item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .dests {
     display: grid;

@@ -3,6 +3,7 @@
 // Fedora cloud-image fixtures collected for the check plugins.
 import type {
   AppDestination,
+  TrafficPoint,
   FirewallState,
   AppEntry,
   DnsStatus,
@@ -235,16 +236,22 @@ const APPS = (): AppEntry[] => [
     package: 'firefox',
     connections: 412,
     destinations: 24,
+    sent_24h: 38_400_000,
+    received_24h: 412_000_000,
   }),
   app('flatpak:org.telegram.desktop', 'flatpak', 'org.telegram.desktop', {
     first_seen: ago(30),
     connections: 6,
     destinations: 2,
+    sent_24h: 120_000,
+    received_24h: 880_000,
   }),
   app('flatpak:com.spotify.Client', 'flatpak', 'com.spotify.Client', {
     last_seen: ago(90),
     connections: 96,
     destinations: 7,
+    sent_24h: 4_200_000,
+    received_24h: 96_000_000,
   }),
   app('cli:/home/user/Downloads/install.sh', 'cli', '', {
     exe_path: '/home/user/Downloads/install.sh',
@@ -295,6 +302,28 @@ const DESTINATIONS: Record<string, AppDestination[]> = {
   ],
   'cli:/home/user/Downloads/install.sh': [dest('203.0.113.7', 4444, 1, false)],
 };
+
+/** A day of sample traffic: quiet at night, busy in the afternoon. */
+function sampleTraffic(app: AppEntry, hours: number): TrafficPoint[] {
+  const total = (app.sent_24h ?? 0) + (app.received_24h ?? 0);
+  const step = 15 * 60;
+  const count = (hours * 3600) / step;
+  const now = Date.now();
+  const weights = Array.from({ length: count }, (_, i) => {
+    const hour = ((i * step) / 3600) % 24;
+    return total === 0 ? 0 : 1 + Math.sin(((hour - 9) / 24) * 2 * Math.PI) * 0.9 + (i % 7) * 0.05;
+  });
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  return weights.map((weight, i) => {
+    const bytes = Math.round((weight / sum) * total);
+    const sentShare = total === 0 ? 0 : (app.sent_24h ?? 0) / total;
+    return {
+      start: new Date(now - (count - i) * step * 1000).toISOString(),
+      sent: Math.round(bytes * sentShare),
+      received: bytes - Math.round(bytes * sentShare),
+    };
+  });
+}
 
 export const FIREWALL_PLUGIN: PluginInfo = {
   id: 'net.firewall',
@@ -607,6 +636,13 @@ export class FixtureTransport implements Transport {
 
   getAppDestinations(appKey: string) {
     return this.gate(() => DESTINATIONS[appKey] ?? []);
+  }
+
+  getAppTraffic(appKey: string, hours: number) {
+    return this.gate(() => {
+      const entry = APPS().find((candidate) => candidate.key === appKey);
+      return entry ? sampleTraffic(entry, hours) : [];
+    });
   }
 
   async runChecks(plugin?: string) {

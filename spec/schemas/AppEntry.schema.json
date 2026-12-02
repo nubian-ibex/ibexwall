@@ -47,6 +47,19 @@
         "string",
         "null"
       ]
+    },
+    "received_24h": {
+      "default": 0,
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "sent_24h": {
+      "default": 0,
+      "description": "Bytes the app sent and received in the last 24 hours, IP headers\nincluded, as an interface counter would. Zero when the kernel does\nnot count them.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [

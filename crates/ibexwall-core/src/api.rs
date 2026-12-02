@@ -457,6 +457,21 @@ async fn dispatch(
                 "destinations": crate::monitor::app_destinations(core, &app).map_err(internal)?,
             })))
         }
+        "GetAppTraffic" => {
+            let app = str_field(&parameters, "app")?;
+            let hours = parameters
+                .get("hours")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| invalid_argument("hours", "integer required".into()))?;
+            let points = crate::monitor::app_traffic(core, &app, hours).map_err(internal)?;
+            let points = points.ok_or_else(|| {
+                invalid_argument(
+                    "hours",
+                    format!("1 to {}", ibexwall_apps::traffic::MAX_HOURS),
+                )
+            })?;
+            Ok(Reply::result(json!({ "points": points })))
+        }
         "ListPlugins" => Ok(Reply::result(json!({ "plugins": list_plugins(core) }))),
         "SetPluginEnabled" => {
             let id = str_field(&parameters, "id")?;
@@ -1028,6 +1043,7 @@ fn polkit_action(method: &str, parameters: &Value) -> Option<&'static str> {
         | "ListApps"
         | "ListPrompts"
         | "GetAppDestinations"
+        | "GetAppTraffic"
         | "ListPlugins"
         | "ListFindings"
         | "GetConfig"

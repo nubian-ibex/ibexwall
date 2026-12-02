@@ -60,6 +60,7 @@ const CORE_TYPES: &[&str] = &[
     "MonitorStatus",
     "AppEntry",
     "AppDestination",
+    "TrafficPoint",
     "Prompt",
     "ProposalStatus",
     "Proposal",
@@ -112,6 +113,10 @@ method SetDefaultMode(mode: string) -> ()
 method ListPrompts() -> (prompts: []Prompt)
 method AnswerPrompt(id: string, decision: string, scope: string) -> ()
 method GetAppDestinations(app: string) -> (destinations: []AppDestination)
+
+# Added in v1 (additive): bytes per program over time (ADR-0053). Steps of
+# 15 minutes up to 48 hours, of an hour beyond, up to 2160 hours.
+method GetAppTraffic(app: string, hours: int) -> (points: []TrafficPoint)
 
 # Added in v1 (additive): the inbound firewall, as read from the manager.
 method GetFirewall() -> (firewall: FirewallState)

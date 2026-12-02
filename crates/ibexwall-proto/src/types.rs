@@ -120,6 +120,23 @@ pub struct AppEntry {
     pub destinations: u64,
     /// `allow`, `monitor`, `ask` or `block`.
     pub mode: String,
+    /// Bytes the app sent and received in the last 24 hours, IP headers
+    /// included, as an interface counter would. Zero when the kernel does
+    /// not count them.
+    #[serde(default)]
+    pub sent_24h: u64,
+    #[serde(default)]
+    pub received_24h: u64,
+}
+
+/// What a program moved in one step of a chart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TrafficPoint {
+    /// Where the step starts.
+    pub start: String,
+    pub sent: u64,
+    pub received: u64,
 }
 
 /// A connection held in Ask mode, waiting for the user. The strings come

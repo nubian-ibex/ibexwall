@@ -20,7 +20,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 use ibexwall_apps::{Alert, Correlator, Observation, normalize_domain};
 use ibexwall_identity::{AppKind, Identity};
-use ibexwall_proto::{AppDestination, AppEntry, Event, MonitorStatus, Severity};
+use ibexwall_proto::{AppDestination, AppEntry, Event, MonitorStatus, Severity, TrafficPoint};
 use ibexwall_sys::{Clock, format_rfc3339};
 
 use crate::Core;
@@ -39,6 +39,45 @@ struct Line {
     kind: AppKind,
     #[serde(default)]
     id: String,
+    /// The socket's counter key, when the kernel gave one.
+    #[serde(default)]
+    cookie: Option<u64>,
+}
+
+/// The bytes each socket moved since the last line: `[cookie, sent,
+/// received]` (ADR-0053).
+#[derive(Debug, Deserialize)]
+struct TrafficLine {
+    traffic: Vec<(u64, u64, u64)>,
+}
+
+/// Which program owns each socket the loader counts. Filled by the
+/// connection lines, read by the traffic lines that follow seconds later.
+#[derive(Default)]
+struct Cookies {
+    owners: std::collections::HashMap<u64, (String, i64)>,
+}
+
+/// Sockets remembered at once. Past it, the ones idle for an hour go, then
+/// everything: a socket forgotten early only loses the bytes it moves later.
+const COOKIES_MAX: usize = 131_072;
+
+impl Cookies {
+    fn learn(&mut self, cookie: u64, app: String, now: i64) {
+        if self.owners.len() >= COOKIES_MAX && !self.owners.contains_key(&cookie) {
+            self.owners.retain(|_, (_, used)| now - *used < 3600);
+            if self.owners.len() >= COOKIES_MAX {
+                self.owners.clear();
+            }
+        }
+        self.owners.insert(cookie, (app, now));
+    }
+
+    fn owner(&mut self, cookie: u64, now: i64) -> Option<&str> {
+        let (app, used) = self.owners.get_mut(&cookie)?;
+        *used = now;
+        Some(app)
+    }
 }
 
 /// A status line from the loader instead of a connection.
@@ -59,6 +98,9 @@ pub struct Monitor {
     correlator: Mutex<Correlator>,
     status: Mutex<MonitorStatus>,
     package_db: Mutex<(i64, Option<i64>)>,
+    cookies: Mutex<Cookies>,
+    /// When the traffic tables were last trimmed.
+    traffic_pruned: std::sync::atomic::AtomicI64,
     root: PathBuf,
     /// The policy line the monitor unit should be enforcing; every
     /// connection of the unit gets the current one, then each change.
@@ -77,6 +119,8 @@ impl Monitor {
                 reason: Some("not started".into()),
             }),
             package_db: Mutex::new((0, None)),
+            cookies: Mutex::new(Cookies::default()),
+            traffic_pruned: std::sync::atomic::AtomicI64::new(0),
             root,
             policy: tokio::sync::watch::channel(String::new()).0,
             outbound: tokio::sync::broadcast::channel(256).0,
@@ -215,9 +259,14 @@ impl Monitor {
     /// Questions and status lines are handled as they come.
     pub fn ingest_batch<S: AsRef<str>>(&self, core: &Core, lines: &[S], now: i64) -> Result<()> {
         let mut observations = Vec::with_capacity(lines.len());
+        let mut moved: Vec<(u64, u64, u64)> = Vec::new();
         for line in lines {
             let line = line.as_ref();
-            if let Ok(envelope) = serde_json::from_str::<crate::ask::AskEnvelope>(line) {
+            if line.starts_with(r#"{"traffic""#) {
+                if let Ok(parsed) = serde_json::from_str::<TrafficLine>(line) {
+                    moved.extend(parsed.traffic);
+                }
+            } else if let Ok(envelope) = serde_json::from_str::<crate::ask::AskEnvelope>(line) {
                 if let Err(error) = self.handle_ask(core, envelope.ask, now) {
                     tracing::error!(%error, "handling an Ask request failed");
                 }
@@ -231,7 +280,7 @@ impl Monitor {
             }
         }
         if observations.is_empty() {
-            return Ok(());
+            return self.record_traffic(core, &moved, now);
         }
         let recorded = core.state.with_conn(|conn| {
             let transaction = conn.unchecked_transaction()?;
@@ -255,6 +304,47 @@ impl Monitor {
         if first_connection && let Err(error) = self.refresh_policy(core) {
             tracing::error!(%error, "rebuilding the app policy failed");
         }
+        // After the connections, so an app first seen in this batch exists.
+        self.record_traffic(core, &moved, now)
+    }
+
+    /// Adds what the loader counted to the programs that own the sockets.
+    /// A socket nobody told us about has no owner and its bytes are dropped.
+    fn record_traffic(&self, core: &Core, moved: &[(u64, u64, u64)], now: i64) -> Result<()> {
+        let mut per_app: std::collections::HashMap<String, (u64, u64)> = Default::default();
+        {
+            let mut cookies = self.cookies.lock().expect("lock poisoned");
+            for (cookie, sent, received) in moved {
+                if let Some(app) = cookies.owner(*cookie, now) {
+                    let total = per_app.entry(app.to_string()).or_default();
+                    total.0 = total.0.saturating_add(*sent);
+                    total.1 = total.1.saturating_add(*received);
+                }
+            }
+        }
+        let due = now
+            - self
+                .traffic_pruned
+                .load(std::sync::atomic::Ordering::Relaxed)
+            >= 600;
+        if per_app.is_empty() && !due {
+            return Ok(());
+        }
+        core.state.with_conn(|conn| {
+            let transaction = conn.unchecked_transaction()?;
+            for (app, (sent, received)) in &per_app {
+                ibexwall_apps::traffic::add(&transaction, app, now, *sent, *received)?;
+            }
+            if due {
+                ibexwall_apps::traffic::prune(&transaction, now)?;
+            }
+            transaction.commit()?;
+            Ok::<_, anyhow::Error>(())
+        })?;
+        if due {
+            self.traffic_pruned
+                .store(now, std::sync::atomic::Ordering::Relaxed);
+        }
         Ok(())
     }
 
@@ -268,12 +358,21 @@ impl Monitor {
         if ip.is_unspecified() || ip.is_loopback() {
             return None;
         }
+        let identity = Identity {
+            kind: parsed.kind,
+            id: parsed.id,
+        };
+        let exe_path = parsed.exe.filter(|path| !path.is_empty());
+        if let Some(cookie) = parsed.cookie {
+            let app = ibexwall_apps::app_key(&identity, exe_path.as_deref());
+            self.cookies
+                .lock()
+                .expect("lock poisoned")
+                .learn(cookie, app, now);
+        }
         Some(Observation {
-            identity: Identity {
-                kind: parsed.kind,
-                id: parsed.id,
-            },
-            exe_path: parsed.exe.filter(|path| !path.is_empty()),
+            identity,
+            exe_path,
             exe_hash: parsed.exe_hash,
             package: parsed.package,
             domain: self.lookup_domain(ip, now),
@@ -349,15 +448,19 @@ fn to_entry(summary: ibexwall_apps::AppSummary) -> AppEntry {
         connections: summary.connections.max(0) as u64,
         destinations: summary.destinations.max(0) as u64,
         mode: String::new(),
+        sent_24h: 0,
+        received_24h: 0,
     }
 }
 
 /// Apps for the Apps screen, most recently active first.
 pub fn list_apps(core: &Core) -> Result<Vec<AppEntry>> {
-    let (summaries, modes) = core.state.with_conn(|conn| {
+    let now = ibexwall_sys::RealClock.unix_now();
+    let (summaries, modes, volume) = core.state.with_conn(|conn| {
         Ok::<_, ibexwall_apps::store::Error>((
             ibexwall_apps::list_apps(conn)?,
             ibexwall_apps::policy::modes(conn)?,
+            ibexwall_apps::traffic::last_day(conn, now)?,
         ))
     })?;
     let default = core.state.with_conn(ibexwall_apps::policy::default_mode)?;
@@ -365,8 +468,11 @@ pub fn list_apps(core: &Core) -> Result<Vec<AppEntry>> {
         .into_iter()
         .map(|summary| {
             let mode = modes.get(&summary.key).copied().unwrap_or(default);
+            let (sent, received) = volume.get(&summary.key).copied().unwrap_or_default();
             let mut entry = to_entry(summary);
             entry.mode = mode.name().into();
+            entry.sent_24h = sent;
+            entry.received_24h = received;
             entry
         })
         .collect())
@@ -395,6 +501,24 @@ pub fn app_destinations(core: &Core, app: &str) -> Result<Vec<AppDestination>> {
             last_seen: format_rfc3339(row.last_seen),
         })
         .collect())
+}
+
+/// The chart of one app, or `None` when `hours` is out of range.
+pub fn app_traffic(core: &Core, app: &str, hours: i64) -> Result<Option<Vec<TrafficPoint>>> {
+    let now = ibexwall_sys::RealClock.unix_now();
+    let points = core
+        .state
+        .with_conn(|conn| ibexwall_apps::traffic::points(conn, app, now, hours))?;
+    Ok(points.map(|points| {
+        points
+            .into_iter()
+            .map(|point| TrafficPoint {
+                start: format_rfc3339(point.start),
+                sent: point.tx,
+                received: point.rx,
+            })
+            .collect()
+    }))
 }
 
 /// One answer from the resolver. Untrusted like everything else.

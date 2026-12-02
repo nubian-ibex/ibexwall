@@ -33,8 +33,8 @@ pub use types::{
     AppDestination, AppEntry, CheckOutcome, CheckReport, CheckResult, DnsStatus, Event, Finding,
     FindingStatus, FirewallNetwork, FirewallPort, FirewallState, HistoryEntry, Info, MonitorStatus,
     OpPreview, Plan, PluginInfo, Posture, Prompt, Proposal, ProposalStatus, ProtectionStatus,
-    Reference, Remediation, Severity, SystemSnapshot, SystemSnapshotStatus, Transaction,
-    TransactionState, posture_score,
+    Reference, Remediation, Severity, SystemSnapshot, SystemSnapshotStatus, TrafficPoint,
+    Transaction, TransactionState, posture_score,
 };
 
 /// Schema export support used by `cargo xtask schemas`.
@@ -75,6 +75,7 @@ pub mod export {
         "MonitorStatus" => crate::types::MonitorStatus,
         "AppEntry" => crate::types::AppEntry,
         "AppDestination" => crate::types::AppDestination,
+        "TrafficPoint" => crate::types::TrafficPoint,
         "Prompt" => crate::types::Prompt,
         "Reference" => crate::types::Reference,
         "Remediation" => crate::types::Remediation,

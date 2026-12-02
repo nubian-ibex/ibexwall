@@ -1784,6 +1784,71 @@ async fn monitor_rolls_up_connections_correlates_domains_and_alerts() {
     assert_eq!(changed[0]["severity"], "high");
 }
 
+/// Bytes the loader counted reach the program that owns the socket, show in
+/// the list and the chart, and are not invented for sockets nobody named.
+#[tokio::test]
+async fn bytes_per_socket_reach_the_program_that_owns_it() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    // The list and the chart read the clock themselves.
+    let now = ibexwall_sys::Clock::unix_now(&ibexwall_sys::RealClock);
+
+    let mut line: serde_json::Value = serde_json::from_str(&connection_line(
+        "93.184.216.34",
+        "cli",
+        "",
+        &"aa".repeat(32),
+    ))
+    .unwrap();
+    line["cookie"] = json!(77);
+    core.monitor
+        .ingest_line(&core, &line.to_string(), now)
+        .unwrap();
+    // Two reads, one of them for a socket nobody announced.
+    core.monitor
+        .ingest_line(&core, r#"{"traffic":[[77,1000,200],[99,5,5]]}"#, now + 10)
+        .unwrap();
+    core.monitor
+        .ingest_line(&core, r#"{"traffic":[[77,24,0]]}"#, now + 20)
+        .unwrap();
+
+    let listed = client
+        .call("com.ibexwall.Core.ListApps", json!({}))
+        .await
+        .unwrap();
+    let apps = listed["apps"].as_array().unwrap();
+    assert_eq!(apps.len(), 1);
+    assert_eq!(apps[0]["sent_24h"], 1024);
+    assert_eq!(apps[0]["received_24h"], 200);
+
+    let chart = client
+        .call(
+            "com.ibexwall.Core.GetAppTraffic",
+            json!({ "app": "cli:/usr/bin/curl", "hours": 24 }),
+        )
+        .await
+        .unwrap();
+    let points = chart["points"].as_array().unwrap();
+    assert_eq!(points.len(), 96);
+    let sent: u64 = points.iter().map(|p| p["sent"].as_u64().unwrap()).sum();
+    assert_eq!(sent, 1024);
+
+    for hours in [0, 2161] {
+        let err = client
+            .call(
+                "com.ibexwall.Core.GetAppTraffic",
+                json!({ "app": "cli:/usr/bin/curl", "hours": hours }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.name, "com.ibexwall.Core.InvalidArgument", "{hours}");
+    }
+}
+
 #[tokio::test]
 async fn the_monitor_socket_feeds_rollups_and_reports_when_it_disconnects() {
     if plugin_binary().is_none() {

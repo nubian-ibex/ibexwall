@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What a program moved in one step of a chart.",
+  "properties": {
+    "received": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "sent": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "start": {
+      "description": "Where the step starts.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start",
+    "sent",
+    "received"
+  ],
+  "title": "TrafficPoint",
+  "type": "object"
+}

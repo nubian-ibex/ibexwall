@@ -8,6 +8,7 @@
 pub mod correlate;
 pub mod policy;
 pub mod store;
+pub mod traffic;
 
 pub use correlate::{Correlator, normalize_domain};
 pub use store::{

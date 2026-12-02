@@ -170,6 +170,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "ALTER TABLE transactions ADD COLUMN snapshot_pre INTEGER;
          ALTER TABLE transactions ADD COLUMN snapshot_post INTEGER;",
     ),
+    ("0012_app_traffic", ibexwall_apps::traffic::SCHEMA),
 ];
 
 impl State {

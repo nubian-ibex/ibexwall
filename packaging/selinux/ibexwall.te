@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Nubian Ibex and IbexWall contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-policy_module(ibexwall, 1.0.3)
+policy_module(ibexwall, 1.0.4)
 
 require {
 	type init_t;
 	type proc_security_t;
+	type tmp_t;
 	type unconfined_service_t;
 }
 
@@ -195,6 +196,15 @@ domain_read_all_domains_state(ibexwall_plugin_t)
 sysnet_read_config(ibexwall_plugin_t)
 allow ibexwall_plugin_t proc_security_t:file { getattr open read };
 dbus_system_bus_client(ibexwall_plugin_t)
+
+# The DNS plugin asks NetworkManager which connections exist.
+optional_policy(`
+	networkmanager_dbus_chat(ibexwall_plugin_t)
+')
+
+# The package manager's scratch files in the unit's own private /tmp.
+allow ibexwall_plugin_t tmp_t:dir { search getattr write add_name remove_name };
+allow ibexwall_plugin_t tmp_t:file { create read write open getattr unlink };
 
 # The update check asks the package manager what is pending. The manager
 # opens its database in a way that touches the journal files beside it, so

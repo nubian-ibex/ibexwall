@@ -113,12 +113,33 @@ Last updated: 2026-11-28 (0.8.0 published)
 - Open: a per-program rule matches the path as executed, so a symlink, a copy
   or a relative path escapes it (threat model, section 17). Whether to match
   a resolved identity needs its own ADR.
-- 0.9 W1: names, icons and paths on the Apps screen date from 0.2.0; what is
-  missing is the traffic chart. A spike counted bytes per socket with
-  `cgroup_skb` on Debian, Ubuntu 24.04, Fedora and Arch, matching the
-  interface counters and systemd's accounting. ADR-0053 (per socket, minute
-  buckets for 48 hours and hour buckets for 90 days) awaits the maintainer's
-  decision; nothing of it is in the code.
+- 0.9 W1 is done (ADR-0053, accepted): two `cgroup_skb` programs count each
+  packet per socket, the loader reads the totals every 10 s, the core keeps
+  minute buckets for two days and hour buckets for 90, and the Apps screen
+  shows 24 hour totals in each row and a chart of 15 minute steps in the
+  details (five locales, tests for the formatter and the chart). New contract:
+  `AppEntry.sent_24h/received_24h` and `GetAppTraffic`. The `t0` scenario of
+  `f6` counts a 50 MiB download (within 0.2 percent) and 200 unconnected
+  datagrams (exactly 25600 bytes) on every distro; the 5000 per second storm
+  of `p0` still records every connection. Counting is lost for connections
+  a program accepts, loopback and sockets opened before the monitor started.
+- 0.9 W3 is done: openSUSE Leap 16 builds, installs, upgrades and removes the
+  rpms (`f10`), runs the desktop suite and the monitor (`f6`, including the
+  refused `perf_event_open` case). Real Leap findings fixed on the way: its
+  SELinux is enforcing (NetworkManager D-Bus and private /tmp rules, module
+  1.0.4), `rpm -Va` runs a shell per verify script (now `--noscripts`), the
+  SCAP content is `ssg-opensuse-ds.xml`, the OpenSCAP package is
+  `openscap-utils`, and `nmap` sits in the non-free repository, which the
+  image disables (the harness reports it missing instead of scanning).
+  The harness also gained zypper and a resolver query that needs no
+  `resolvectl`. Not run on openSUSE: `f4`, `f3`, `f5`, `audit`, `snapshots`.
+- Regression after both: `f6` on all six distros, `f4` and `desktop` and
+  `f10` on the five older ones (one `d10` failure on Fedora was the block
+  list download and passed on the rerun). Nothing else from the full matrix
+  was rerun.
+- Maintainer actions left: sign the local commits (they were made unsigned
+  while the key was out of reach), push, deploy the docs and the site at the
+  0.9 release, and the AUR and COPR accounts. The website needs nothing.
 - At the 0.9 release: the firewall-and-apps guide in `ibexwall-docs` (five
   languages) still says Debian and Ubuntu cannot Ask or Block per program.
   That is true of 0.8.0 and changes when 0.9 ships.

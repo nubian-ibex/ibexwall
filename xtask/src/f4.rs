@@ -103,7 +103,8 @@ sleep 1
 cat /tmp/ev.err >&2
 python3 - <<'EOF'
 import json
-events = [json.loads(line) for line in open("/tmp/ev.json") if line.strip()]
+# Byte totals come on lines of their own (ADR-0053); this checks connections.
+events = [json.loads(line) for line in open("/tmp/ev.json") if line.strip() and not line.startswith('{"traffic"')]
 print(f"{len(events)} events")
 assert events, "no events recorded"
 for event in events:

@@ -177,7 +177,7 @@ getent hosts fedoraproject.org >/dev/null || { echo "DNS BROKEN AFTER STOP"; exi
         "a0 Ask: the first packet waits for the answer, then goes or is refused; no listener means open",
         r#"
 set -e
-command -v nft >/dev/null || { if command -v dnf >/dev/null; then sudo dnf install -y -q nftables; elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables; elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed nftables; fi; }
+command -v nft >/dev/null || { if command -v dnf >/dev/null; then sudo dnf install -y -q nftables; elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables; elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed nftables; elif command -v zypper >/dev/null; then sudo zypper --non-interactive install nftables; fi; }
 HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
 test -n "$HOST_IP" || { echo "no global IPv4"; exit 1; }
 sudo nft delete table inet ibexwall_spike 2>/dev/null || true
@@ -197,7 +197,7 @@ sudo tee /tmp/ask-rules.json >/dev/null <<'EOF'
 [{"exe_prefix": "/tmp/asked/", "verdict": "ask"}]
 EOF
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 cat > /tmp/timed.py <<EOF
 import socket, sys, time
 t = time.monotonic()
@@ -271,7 +271,7 @@ sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 trap 'sudo ibexctl apps set cli:/usr/bin/curl allow >/dev/null 2>&1 || true; sudo pkill -x python3 2>/dev/null || true; sudo sysctl -w kernel.perf_event_paranoid=$PARANOID >/dev/null; sudo systemctl restart ibexwall-monitor.service' EXIT
 sudo sysctl -w kernel.perf_event_paranoid=4 >/dev/null
 sudo systemctl restart ibexwall-monitor.service
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 URL=http://$HOST_IP:8080/
 fail() { echo "$1"; sudo ibexctl apps list | head; sudo ibexctl prompts list; sudo journalctl -u ibexwall-monitor -n 20 --no-pager; exit 1; }
 reach() { curl -s -o /dev/null --max-time 3 "$URL"; }
@@ -323,7 +323,7 @@ HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[
 test -n "$HOST_IP" || { echo "no global IPv4"; exit 1; }
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 URL=http://$HOST_IP:8080/
 reach() { curl -s -o /dev/null --max-time 4 "$URL"; }
 # Polls instead of sleeping: the policy travels core -> unit -> maps.
@@ -419,7 +419,7 @@ sudo pkill -x python3 2>/dev/null || true
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 sudo sh -c "nohup python3 -m http.server 8081 --bind 0.0.0.0 >/dev/null 2>&1 &"
 trap 'sudo systemctl stop ibx-m4 2>/dev/null || true; sudo pkill -x python3 2>/dev/null || true' EXIT
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 sudo systemctl start ibexwall-monitor.service
 echo "http://$HOST_IP:8080/" > /tmp/m4.url
 cat > /tmp/m4.sh <<'EOF'
@@ -688,9 +688,11 @@ install() {
   if command -v dnf >/dev/null; then sudo dnf install -y -q "$@"
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed "$@"
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive install "$@"
   fi
 }
-if ! getent hosts registry-1.docker.io >/dev/null; then
+# Only where systemd-resolved is the resolver; NetworkManager hosts have their own.
+if ! getent hosts registry-1.docker.io >/dev/null && systemctl cat systemd-resolved >/dev/null 2>&1; then
   sudo mkdir -p /etc/systemd/resolved.conf.d
   printf '[Resolve]
 DNS=10.0.2.3
@@ -703,6 +705,7 @@ if ! command -v docker >/dev/null; then
   if command -v dnf >/dev/null; then install moby-engine || install docker
   elif command -v apt-get >/dev/null; then install docker.io
   elif command -v pacman >/dev/null; then install docker
+  elif command -v zypper >/dev/null; then install docker
   fi
 fi
 sudo systemctl enable --now docker
@@ -710,7 +713,7 @@ HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[
 sudo pkill -x python3 2>/dev/null || true
 sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 trap 'sudo docker rm -f ibx-d >/dev/null 2>&1 || true; sudo podman rm -f ibx-p >/dev/null 2>&1 || true; sudo pkill -x python3 2>/dev/null || true' EXIT
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 sudo systemctl start ibexwall-monitor.service
 sudo ibexctl apps set cli:/usr/bin/curl allow >/dev/null 2>&1 || true
 
@@ -860,7 +863,7 @@ SIZE=52428800
 head -c $SIZE /dev/zero > /tmp/t0www/big
 sudo sh -c "cd /tmp/t0www && nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
 trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
-sleep 2
+for _w in $(seq 1 60); do ss -ltn | grep -q ':8080 ' && break; sleep 0.5; done  # a cold python can take longer than a fixed sleep
 sudo systemctl start ibexwall-monitor.service
 for i in $(seq 1 40); do
   sudo ibexctl apps list --json | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["monitor"]["running"] else 1)' && break

@@ -113,6 +113,14 @@ Last updated: 2026-11-28 (0.8.0 published)
 - Open: a per-program rule matches the path as executed, so a symlink, a copy
   or a relative path escapes it (threat model, section 17). Whether to match
   a resolved identity needs its own ADR.
+- 0.9.0 is a release candidate (nothing tagged or published): versions,
+  packaging and CHANGELOG are bumped, `cargo xtask release --version 0.9.0`
+  builds and verifies (signed with the dev key, so the workflow re-signs),
+  `cargo deny check` is clean after curve25519-dalek 5.1.0 (RUSTSEC-2026-0620,
+  which these builds do not enable), and `f10` is green on Fedora, Debian,
+  Ubuntu 24.04, Arch and openSUSE at the bumped version. To publish: tag
+  `v0.9.0` on the last commit and push it (the workflow drafts the release),
+  review and publish the draft, then deploy the docs; the site needs nothing.
 - 0.9 W1 is done (ADR-0053, accepted): two `cgroup_skb` programs count each
   packet per socket, the loader reads the totals every 10 s, the core keeps
   minute buckets for two days and hour buckets for 90, and the Apps screen

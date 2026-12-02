@@ -64,6 +64,11 @@ fn the_content_file_is_picked_from_the_distribution_and_never_from_a_path() {
         content_file(&debian).as_deref(),
         Some("ssg-debian13-ds.xml")
     );
+    let (r5, leap) = tree(&[
+        ("/etc/os-release", "ID=opensuse-leap\nVERSION_ID=\"16.0\"\n"),
+        ("/usr/share/xml/scap/ssg/content/ssg-opensuse-ds.xml", ""),
+    ]);
+    assert_eq!(content_file(&leap).as_deref(), Some("ssg-opensuse-ds.xml"));
     let (r4, arch) = tree(&[("/etc/os-release", "ID=arch\n")]);
     assert_eq!(content_file(&arch), None);
     assert!(
@@ -72,7 +77,7 @@ fn the_content_file_is_picked_from_the_distribution_and_never_from_a_path() {
         )
         .is_err()
     );
-    for r in [r1, r2, r3, r4] {
+    for r in [r1, r2, r3, r4, r5] {
         std::fs::remove_dir_all(r).unwrap();
     }
 }

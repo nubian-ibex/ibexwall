@@ -85,11 +85,13 @@ fn os_field(sandbox: &Sandbox, name: &str) -> String {
 }
 
 /// The SCAP Security Guide data stream for this distribution, when it is
-/// installed: `ssg-fedora-ds.xml`, `ssg-ubuntu2404-ds.xml`, `ssg-debian12-ds.xml`.
+/// installed: `ssg-fedora-ds.xml`, `ssg-ubuntu2404-ds.xml`, `ssg-debian12-ds.xml`,
+/// `ssg-opensuse-ds.xml` (Leap and Tumbleweed share it, and it has `standard`).
 pub fn content_file(sandbox: &Sandbox) -> Option<String> {
     let version = os_field(sandbox, "VERSION_ID");
     let name = match os_field(sandbox, "ID").as_str() {
         "fedora" => "ssg-fedora-ds.xml".to_string(),
+        "opensuse-leap" | "opensuse-tumbleweed" | "opensuse" => "ssg-opensuse-ds.xml".to_string(),
         "ubuntu" => format!("ssg-ubuntu{}-ds.xml", version.replace('.', "")),
         "debian" => format!(
             "ssg-debian{}-ds.xml",

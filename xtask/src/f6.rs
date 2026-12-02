@@ -849,6 +849,76 @@ echo "METRIC: core RSS after the storm: $((RSS_KB / 1024)) MB"
 "#
     );
 
+    scenario!(
+        "t0 bytes per program: a download of known size and a datagram socket are counted",
+        r#"
+set -e
+sudo pkill -x python3 2>/dev/null || true
+HOST_IP=$(ip -4 -o addr show scope global | awk 'NR==1{split($4,a,"/"); print a[1]}')
+mkdir -p /tmp/t0www
+SIZE=52428800
+head -c $SIZE /dev/zero > /tmp/t0www/big
+sudo sh -c "cd /tmp/t0www && nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 &"
+trap 'sudo pkill -x python3 2>/dev/null || true' EXIT
+sleep 2
+sudo systemctl start ibexwall-monitor.service
+for i in $(seq 1 40); do
+  sudo ibexctl apps list --json | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["monitor"]["running"] else 1)' && break
+  sleep 0.5
+done
+# Bytes of the programs whose key starts with $1: "sent received".
+volume() {
+  sudo ibexctl apps list --json | python3 -c '
+import json, sys
+prefix = sys.argv[1]
+rows = [a for a in json.load(sys.stdin)["apps"] if a["key"].startswith(prefix)]
+print(sum(a["sent_24h"] for a in rows), sum(a["received_24h"] for a in rows))' "$1"
+}
+read -r SENT0 RECV0 <<EOF2
+$(volume cli:/usr/bin/curl)
+EOF2
+# The datagrams come from a program of their own: earlier scenarios left
+# python3 connections still being counted. Its path is its identity.
+ln -sf /usr/bin/python3 /tmp/t0-udp
+curl -s -o /dev/null --max-time 60 http://$HOST_IP:8080/big
+# Datagrams from a socket that never connects: 200 of 100 bytes.
+/tmp/t0-udp - "$HOST_IP" <<'PY'
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for _ in range(200):
+    s.sendto(b"x" * 100, (sys.argv[1], 9))
+PY
+# The loader reports every ten seconds.
+GOT=0
+for i in $(seq 1 60); do
+  read -r SENT1 RECV1 <<EOF2
+$(volume cli:/usr/bin/curl)
+EOF2
+  GOT=$((RECV1 - RECV0))
+  [ "$GOT" -ge "$SIZE" ] && break
+  sleep 1
+done
+echo "METRIC: download of $SIZE bytes counted as $GOT received"
+[ "$GOT" -ge "$SIZE" ] || { echo "THE DOWNLOAD WAS NOT COUNTED"; sudo ibexctl apps list; exit 1; }
+# Headers add a little (under 5%), never a different order of magnitude.
+[ "$((GOT * 100))" -le "$((SIZE * 105))" ] || { echo "COUNTED FAR MORE THAN SENT: $GOT"; exit 1; }
+SENT=$((SENT1 - SENT0))
+[ "$SENT" -lt 1048576 ] || { echo "THE REQUEST CAME OUT AS $SENT BYTES"; exit 1; }
+UDP=0
+for i in $(seq 1 30); do
+  read -r UDP _ <<EOF2
+$(volume cli:/tmp/t0-udp)
+EOF2
+  [ "$UDP" -ge 25600 ] && break
+  sleep 1
+done
+echo "METRIC: 200 datagrams of 100 bytes counted as $UDP sent"
+[ "$UDP" -ge 25600 ] || { echo "THE DATAGRAM SOCKET WAS NOT COUNTED"; sudo ibexctl apps list; exit 1; }
+# 200 datagrams of 100 bytes and 28 of headers each: 25600, no more.
+[ "$UDP" -le 30000 ] || { echo "DATAGRAMS COUNTED AS $UDP"; exit 1; }
+"#
+    );
+
     if failures == 0 {
         println!("PASS: f6 (all scenarios)");
         Ok(())

@@ -123,7 +123,8 @@ impl Runner for RealRunner {
 /// The package manager that verifies on this machine, or `None`.
 pub fn family(sandbox: &Sandbox) -> Option<(&'static str, &'static str, Vec<&'static str>)> {
     if sandbox.exists("/usr/bin/rpm") {
-        return Some(("rpm", "/usr/bin/rpm", vec!["-Va"]));
+        // No verify scripts: openSUSE packages carry many, and each one runs a shell.
+        return Some(("rpm", "/usr/bin/rpm", vec!["-Va", "--noscripts"]));
     }
     if sandbox.exists("/usr/bin/dpkg") {
         return Some(("dpkg", "/usr/bin/dpkg", vec!["--verify"]));
@@ -428,7 +429,7 @@ warning: sudo: /usr/lib/sudo/sudo_noexec.so (GID mismatch)";
     fn an_altered_binary_is_a_finding_and_a_clean_run_passes() {
         let (root, sandbox) = tree(&[("/usr/bin/rpm", "")]);
         let dirty = Fake(vec![(
-            "/usr/bin/rpm -Va".into(),
+            "/usr/bin/rpm -Va --noscripts".into(),
             "S.5....T.    /usr/bin/hostid\n".into(),
         )]);
         let report = evaluate(&sandbox, &dirty, "now");
@@ -437,7 +438,7 @@ warning: sudo: /usr/lib/sudo/sudo_noexec.so (GID mismatch)";
         assert_eq!(report.findings[0].severity, Severity::High);
 
         let clean = Fake(vec![(
-            "/usr/bin/rpm -Va".into(),
+            "/usr/bin/rpm -Va --noscripts".into(),
             "S.5....T.  c /etc/x\n".into(),
         )]);
         let report = evaluate(&sandbox, &clean, "now");
@@ -460,7 +461,7 @@ warning: sudo: /usr/lib/sudo/sudo_noexec.so (GID mismatch)";
         let flood: String = (0..30)
             .map(|n| format!("S.5....T.    /usr/bin/tool{n}\n"))
             .collect();
-        let flood = Fake(vec![("/usr/bin/rpm -Va".into(), flood)]);
+        let flood = Fake(vec![("/usr/bin/rpm -Va --noscripts".into(), flood)]);
         let report = evaluate(&rpm_sandbox, &flood, "now");
         assert_eq!(report.findings.len(), MAX_FINDINGS + 1);
         assert_eq!(report.findings.last().unwrap().id, "integrity.more");

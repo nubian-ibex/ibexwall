@@ -49,7 +49,9 @@ impl Backend for Fake {
                 "preview": [], "reversible": "immediate", "risk": [], "requires_confirm": false, "may_affect_keys": [] } })
             }
             "ListProposals" => json!({ "proposals": [
-                { "id": "p1", "client": "claude-code" }, { "id": "p2", "client": "someone-else" }] }),
+                { "id": "p1", "client": "user:1000/claude-code" },
+                { "id": "p2", "client": "user:1000/someone-else" },
+                { "id": "p3", "client": "user:1000/not-claude-code" }] }),
             "ListAudit" => {
                 json!({ "entries": [{ "actor": "mcp:claude-code", "result": "proposal-created" }, { "actor": "user", "result": "apply-ok" }] })
             }

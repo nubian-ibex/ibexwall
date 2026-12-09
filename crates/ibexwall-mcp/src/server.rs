@@ -546,7 +546,7 @@ impl<B: Backend, W: Write> Server<B, W> {
                     .as_array()
                     .map(|all| {
                         all.iter()
-                            .filter(|p| p["client"] == self.client.as_str())
+                            .filter(|p| p["client"].as_str().is_some_and(|c| is_own(c, &self.client)))
                             .map(|p| {
                                 json!({ "id": p["id"], "plugin": p["plugin"], "status": p["status"],
                                         "created_at": p["created_at"], "decided_at": p["decided_at"],
@@ -724,6 +724,16 @@ fn shape(value: &mut Value) {
         }
         _ => {}
     }
+}
+
+/// The core names a proposal's client `<actor>/<label>` (the actor is the
+/// caller's uid, the label is this server's client name), so the name in
+/// `mcp.toml` is the part after the slash, whole.
+fn is_own(stored: &str, client: &str) -> bool {
+    stored == client
+        || stored
+            .rsplit_once('/')
+            .is_some_and(|(_, label)| label == client)
 }
 
 #[cfg(test)]

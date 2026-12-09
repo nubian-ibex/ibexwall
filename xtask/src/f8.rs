@@ -63,6 +63,8 @@ pub fn run(vm: &Vm, workspace: &Path, install: &str) -> Result<()> {
             "ibexwall-core",
             "-p",
             "ibexwall-mcp",
+            "-p",
+            "ibexwall-plugin-echo",
             "--bins",
         ],
         None,
@@ -139,7 +141,7 @@ kptr() { cat /proc/sys/kernel/kptr_restrict; }
 "#;
 
     scenario!(
-        "m5 the surface: nine tools, reads work, sensitive and unknown things are closed",
+        "m5 the surface: eleven tools, reads work, sensitive and unknown things are closed",
         &format!(
             r#"{lib}
 sudo ibexctl plugins enable system.sysctl >/dev/null
@@ -150,7 +152,7 @@ sudo ibexctl check system.sysctl >/dev/null || true
 mcp f8-agent tools/list '{{}}' | python3 -c '
 import json,sys
 names = [t["name"] for t in json.load(sys.stdin)["result"]["tools"]]
-assert len(names) == 9, names
+assert len(names) == 11, names
 for bad in ("apply", "revert", "rollback", "approve", "decide", "scope", "policy", "confirm"):
     assert not any(bad in n for n in names), (bad, names)
 '
@@ -432,7 +434,7 @@ echo "METRIC: a preset and a key were planned, applied, 0640 for the assistants 
 
 # Remote access on: the server answers to the key.
 planapply --set action=http --set enabled=true --set listen=127.0.0.1:8765 || exit 1
-sudo systemctl restart ibexwall-mcp.service
+# No manual restart: the path unit starts the server when mcp.toml changes.
 CA="--cacert /etc/ibexwall/mcp/tls.crt"
 for i in $(seq 1 20); do curl -s $CA -o /dev/null https://localhost:8765/mcp && break; sleep 1; done
 code() {{ curl -s $CA -o /dev/null -w '%{{http_code}}' -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{{"jsonrpc":"2.0","id":1,"method":"ping"}}' https://localhost:8765/mcp; }}

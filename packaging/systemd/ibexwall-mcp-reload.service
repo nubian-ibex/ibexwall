@@ -7,7 +7,9 @@ Description=Restart the IbexWall MCP server for new access settings
 [Service]
 Type=oneshot
 # try-restart: nothing happens when the server is not running.
-ExecStart=/usr/bin/systemctl try-restart ibexwall-mcp.service
+# restart, not try-restart: the server is not running yet the first time the
+# settings turn remote access on, and that is exactly when it must start.
+ExecStart=/usr/bin/systemctl restart ibexwall-mcp.service
 # It only asks systemd to restart one unit.
 NoNewPrivileges=yes
 CapabilityBoundingSet=

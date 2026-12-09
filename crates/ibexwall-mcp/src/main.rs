@@ -99,7 +99,12 @@ fn run_http(
     use std::sync::{Arc, Mutex};
 
     if !config.http.enabled {
-        anyhow::bail!("the HTTP transport is off: set `[http] enabled = true` in mcp.toml");
+        // Not a failure: the unit follows mcp.toml, and turning remote access
+        // off must leave it stopped, not restarting.
+        eprintln!(
+            "ibexwall-mcp: the HTTP transport is off (`[http] enabled = true` in mcp.toml turns it on)"
+        );
+        return Ok(());
     }
     let tls = http::tls_config(&config.http.tls_cert, &config.http.tls_key)
         .map_err(|e| anyhow::anyhow!("TLS: {e}"))?;

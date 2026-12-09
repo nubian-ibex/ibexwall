@@ -43,6 +43,8 @@ post_install() {
             systemctl preset $(cat "$sockets_list") >/dev/null 2>&1 || true
             systemctl start $(cat "$sockets_list") >/dev/null 2>&1 || true
         }
+        # Watches mcp.toml: remote access starts when the settings turn it on.
+        systemctl enable --now ibexwall-mcp.path >/dev/null 2>&1 || true
         # The connection monitor runs by default on a fresh install. Later
         # it follows the person's choice. Versions before 0.2 recorded no
         # choice, so an upgrade that finds none keeps what systemd has: a
@@ -91,6 +93,7 @@ pre_remove() {
         # shellcheck disable=SC2046
         systemctl disable --now $(cat "$sockets_list") >/dev/null 2>&1 || true
         systemctl stop 'ibexwall-plugin-*.service' ibexwall-dns.service ibexwall-mcp.service ibexwall-mcp.path >/dev/null 2>&1 || true
+        systemctl disable ibexwall-mcp.path >/dev/null 2>&1 || true
     fi
 }
 

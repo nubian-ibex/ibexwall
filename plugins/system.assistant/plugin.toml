@@ -25,6 +25,8 @@ de = "Was ein KI-Assistent lesen, planen oder vorschlagen darf, und die Zugriffs
 
 [privileges]
 write_paths = ["/etc/ibexwall/mcp.toml", "/etc/ibexwall/mcp"]
+units = ["ibexwall-mcp.service"]
+unit_actions = ["enable", "disable", "restart"]
 
 [sandbox]
 user = "dynamic"

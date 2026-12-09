@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use ibexwall_proto::{CheckReport, Finding, FindingStatus, Op, Severity};
+use ibexwall_proto::{CheckReport, Finding, FindingStatus, Op, Severity, UnitAction};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use ibexwall_token as token;
 use serde::Deserialize;
@@ -280,9 +280,30 @@ fn plan_tls(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
     }])
 }
 
+/// Whether `[http] enabled = true` is in the settings now.
+fn remote_enabled(sandbox: &Sandbox) -> bool {
+    sandbox
+        .read(CONFIG)
+        .and_then(|text| text.parse::<DocumentMut>().ok())
+        .and_then(|doc| doc.get("http")?.as_table()?.get("enabled")?.as_bool())
+        .unwrap_or(false)
+}
+
+fn restart_server() -> Op {
+    Op::SystemdUnit {
+        unit: "ibexwall-mcp.service".into(),
+        action: UnitAction::Restart,
+        now: None,
+    }
+}
+
 fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
     if config.action == "tls" {
-        return plan_tls(sandbox, config);
+        let mut ops = plan_tls(sandbox, config)?;
+        if remote_enabled(sandbox) {
+            ops.push(restart_server());
+        }
+        return Ok(ops);
     }
     let mut doc = load(sandbox)?;
     match config.action.as_str() {
@@ -426,13 +447,41 @@ fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
             ));
         }
     }
-    Ok(vec![Op::FileWrite {
+    let mut ops = vec![Op::FileWrite {
         path: CONFIG.into(),
         content: doc.to_string(),
         mode: "0640".into(),
         owner: "root".into(),
         group: "ibexwall-assistants".into(),
-    }])
+    }];
+    // Remote access is the server being up: the change that turns it on
+    // starts it, and the one that turns it off stops it, with nothing left
+    // for the person to run by hand. The server reads the certificate, the
+    // keys and the address only when it starts, so every change to them
+    // restarts it, or the old certificate and the old keys would stay valid.
+    let unit = || "ibexwall-mcp.service".to_string();
+    match config.action.as_str() {
+        "http" if !config.enabled => ops.push(Op::SystemdUnit {
+            unit: unit(),
+            action: UnitAction::Disable,
+            now: Some(true),
+        }),
+        "http" => {
+            ops.push(Op::SystemdUnit {
+                unit: unit(),
+                action: UnitAction::Enable,
+                now: Some(true),
+            });
+            ops.push(Op::SystemdUnit {
+                unit: unit(),
+                action: UnitAction::Restart,
+                now: None,
+            });
+        }
+        "token_add" | "token_revoke" if remote_enabled(sandbox) => ops.push(restart_server()),
+        _ => {}
+    }
+    Ok(ops)
 }
 
 fn info(

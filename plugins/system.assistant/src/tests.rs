@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use ibexwall_proto::UnitAction;
 use serde_json::json;
 
 fn tree(files: &[(&str, &str)]) -> (std::path::PathBuf, Sandbox) {
@@ -133,6 +134,58 @@ fn bad_tokens_are_refused_at_plan_time() {
     for r in [root, root2] {
         std::fs::remove_dir_all(r).unwrap();
     }
+}
+
+#[test]
+fn turning_remote_access_on_or_off_starts_or_stops_the_server() {
+    let (_, none) = tree(&[]);
+    let with_token = {
+        let (text, _, _) = written(plan(&none, &config(add_token(json!({})))).unwrap());
+        text
+    };
+    let mut files = vec![(CONFIG, with_token.as_str())];
+    files.extend(TLS);
+    let (_, ready) = tree(&files);
+    let units = |ops: Vec<Op>| -> Vec<(UnitAction, Option<bool>)> {
+        ops.into_iter()
+            .filter_map(|op| match op {
+                Op::SystemdUnit { unit, action, now } if unit == "ibexwall-mcp.service" => {
+                    Some((action, now))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let on = json!({ "action": "http", "enabled": true, "listen": "0.0.0.0:8765" });
+    assert_eq!(
+        units(plan(&ready, &config(on)).unwrap()),
+        vec![
+            (UnitAction::Enable, Some(true)),
+            (UnitAction::Restart, None)
+        ]
+    );
+    let off = json!({ "action": "http", "enabled": false });
+    assert_eq!(
+        units(plan(&ready, &config(off)).unwrap()),
+        vec![(UnitAction::Disable, Some(true))]
+    );
+    // With remote access off, a key or a certificate leaves the server alone.
+    assert!(units(plan(&ready, &config(add_token(json!({ "id": "other" })))).unwrap()).is_empty());
+    // With it on, they restart it: it reads both only when it starts.
+    let on_config = {
+        let on = json!({ "action": "http", "enabled": true, "listen": "0.0.0.0:8765" });
+        written(plan(&ready, &config(on)).unwrap()).0
+    };
+    let mut live = vec![(CONFIG, on_config.as_str())];
+    live.extend(TLS);
+    let (_, running) = tree(&live);
+    let restart = vec![(UnitAction::Restart, None)];
+    assert_eq!(
+        units(plan(&running, &config(add_token(json!({ "id": "other" })))).unwrap()),
+        restart
+    );
+    let tls = json!({ "action": "tls", "hosts": ["192.168.1.20"], "days": 365, "replace": true });
+    assert_eq!(units(plan(&running, &config(tls)).unwrap()), restart);
 }
 
 #[test]

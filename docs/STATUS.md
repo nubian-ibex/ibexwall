@@ -127,7 +127,7 @@ Last updated: 2026-11-28 (0.8.0 published)
   and `f10` on Debian, `f10` on openSUSE, `f6` on Ubuntu 24.04 (one `c0` run
   lost its ssh connection, the known guest flake, and passed on the rerun),
   and a real connection to a server in another machine with its certificate
-  verified. Not rerun for 0.9.1: `f10` on Fedora, Arch and Ubuntu, `desktop`.
+  verified. Also green: `f10` on all six distros and `desktop` on Fedora, Debian and openSUSE. `f10` caught a real defect on Ubuntu 24.04 (the removal left the `ibexwall-mcp.path` enable link), fixed by disabling the watcher with the monitor; the guest losing ssh and an Ubuntu mirror 404 were environmental and passed on the rerun.
   To publish: push, tag `v0.9.1`, review the draft, deploy the docs.
 - 0.9 W1 is done (ADR-0053, accepted): two `cgroup_skb` programs count each
   packet per socket, the loader reads the totals every 10 s, the core keeps

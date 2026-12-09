@@ -77,6 +77,9 @@ pre_remove() {
         # The monitor first: it wants the daemon and restarts when the
         # daemon goes, which would start the daemon again mid-removal.
         systemctl disable --now ibexwall-monitor.service >/dev/null 2>&1 || true
+        # The watcher too: the cleanup below undoes changes to mcp.toml, which
+        # would restart the server mid-removal, and its enable link must go.
+        systemctl disable --now ibexwall-mcp.path >/dev/null 2>&1 || true
         # ClamAV cannot write into the state directory, so its report is its
         # own; it belongs to no package and the removal takes it away.
         rm -f /var/lib/clamav/ibexwall-av-scan.log
@@ -92,8 +95,10 @@ pre_remove() {
         fi
         # shellcheck disable=SC2046
         systemctl disable --now $(cat "$sockets_list") >/dev/null 2>&1 || true
-        systemctl stop 'ibexwall-plugin-*.service' ibexwall-dns.service ibexwall-mcp.service ibexwall-mcp.path >/dev/null 2>&1 || true
-        systemctl disable ibexwall-mcp.path >/dev/null 2>&1 || true
+        systemctl stop 'ibexwall-plugin-*.service' ibexwall-dns.service ibexwall-mcp.service >/dev/null 2>&1 || true
+        # The enable link survives a disable that raced with a unit file going
+        # away; it is ours, so make sure.
+        rm -f /etc/systemd/system/multi-user.target.wants/ibexwall-mcp.path
     fi
 }
 

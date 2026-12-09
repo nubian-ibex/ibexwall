@@ -117,6 +117,7 @@ plugins-incompatible = Mit diesem System nicht kompatibel
 
 change-review = Prüfen und anwenden
 change-review-hint = Noch ändert sich nichts: Sie prüfen zuerst die genauen Änderungen.
+change-done = Angewendet: Diese Änderung ist in Kraft.
 changebar-label = Änderungen bereit
 changebar-title =
     { $count ->
@@ -541,8 +542,8 @@ remote-url = Adresse für den anderen Computer: { $url }
 remote-cert-title = Zertifikat
 remote-cert-body = Der andere Computer prüft anhand dieses Zertifikats, ob er mit diesem Computer spricht. IbexWall erstellt es hier, ein Jahr lang gültig.
 remote-cert-fingerprint = Fingerabdruck. Prüfen Sie ihn auf dem anderen Computer, bevor Sie dem Zertifikat vertrauen:
-remote-cert-hosts = Namen oder Adressen, die der andere Computer verwenden wird
-remote-cert-hosts-help = Zum Beispiel: mcp.home.example, 192.168.1.20. Durch Kommas trennen.
+remote-cert-hosts = Die Adresse DIESES Computers, wie der andere sie eintippt
+remote-cert-hosts-help = Der andere Computer verbindet sich mit dieser Adresse und prüft sie am Zertifikat; verwenden Sie die IP oder den Namen dieses Computers, nicht den des anderen. Zum Beispiel: 192.168.1.20, mcp.zuhause.example. Mit Kommas trennen.
 remote-cert-make = Zertifikat erstellen
 remote-cert-replace = Zertifikat ersetzen
 remote-cert-never-shown = Der private Schlüssel wird erstellt, wenn Sie die Änderung anwenden. Er wird nie angezeigt und bleibt nur für den MCP-Server lesbar.

@@ -159,7 +159,7 @@ describe('Assistant: connect an AI', () => {
     expect(
       await screen.findByText('AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'),
     ).toBeVisible();
-    await fireEvent.input(screen.getByLabelText(/names or addresses/i), {
+    await fireEvent.input(screen.getByLabelText(/address of this computer/i), {
       target: { value: 'mcp.home.example, 192.168.1.20' },
     });
     await fireEvent.click(screen.getByRole('button', { name: /replace the certificate/i }));

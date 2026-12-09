@@ -20,15 +20,29 @@
     ondone?: () => void;
   } = $props();
 
-  onMount(() => (ondone ? changes.onApplied(ondone) : undefined));
+  // Only the flow that opened the panel says "applied": a screen can hold
+  // several (a key, a certificate, the switch), each a separate step.
+  const me = {};
+  let done = $state(false);
+
+  onMount(() =>
+    changes.onApplied(() => {
+      if (changes.owner === me) done = true;
+      ondone?.();
+    }),
+  );
 </script>
 
-<div class="actions">
-  <Button variant="primary" onclick={() => changes.propose(plugin, patch, label)}>
-    {t('change-review')}
-  </Button>
-  <span class="muted">{t('change-review-hint')}</span>
-</div>
+{#if done}
+  <p class="done" role="status">{t('change-done')}</p>
+{:else}
+  <div class="actions">
+    <Button variant="primary" onclick={() => changes.propose(plugin, patch, label, me)}>
+      {t('change-review')}
+    </Button>
+    <span class="muted">{t('change-review-hint')}</span>
+  </div>
+{/if}
 
 <style>
   .actions {
@@ -36,6 +50,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+  }
+  .done {
+    margin: 0;
+    font-weight: 600;
+    color: var(--primary-strong);
   }
   .muted {
     color: var(--muted);

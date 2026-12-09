@@ -117,6 +117,7 @@ plugins-incompatible = Not compatible with this system
 
 change-review = Review and apply
 change-review-hint = Nothing changes yet: you review the exact changes first.
+change-done = Applied: this change is in place.
 changebar-label = Changes ready
 changebar-title =
     { $count ->
@@ -541,8 +542,8 @@ remote-url = Address for the other computer: { $url }
 remote-cert-title = Certificate
 remote-cert-body = The other computer checks it is talking to this one by this certificate. IbexWall makes it here, valid for a year.
 remote-cert-fingerprint = Fingerprint. Check it on the other computer before trusting the certificate:
-remote-cert-hosts = Names or addresses the other computer will use
-remote-cert-hosts-help = For example: mcp.home.example, 192.168.1.20. Separate with commas.
+remote-cert-hosts = The address of THIS computer, as the other one will type it
+remote-cert-hosts-help = The other computer connects to this address and checks it against the certificate, so use this computer's own IP or name, not the other computer's. For example: 192.168.1.20, mcp.home.example. Separate with commas.
 remote-cert-make = Make the certificate
 remote-cert-replace = Replace the certificate
 remote-cert-never-shown = The private key is made when you apply the change. It is never shown, and it stays readable only by the MCP server.

@@ -117,6 +117,7 @@ plugins-incompatible = Incompatível com este sistema
 
 change-review = Revisar e aplicar
 change-review-hint = Ainda nada muda: você revisa antes as mudanças exatas.
+change-done = Aplicado: esta mudança está em vigor.
 changebar-label = Mudanças prontas
 changebar-title =
     { $count ->
@@ -541,8 +542,8 @@ remote-url = Endereço para o outro computador: { $url }
 remote-cert-title = Certificado
 remote-cert-body = O outro computador confirma que fala com este por meio deste certificado. O IbexWall o cria aqui, válido por um ano.
 remote-cert-fingerprint = Impressão digital. Confira no outro computador antes de confiar no certificado:
-remote-cert-hosts = Nomes ou endereços que o outro computador vai usar
-remote-cert-hosts-help = Por exemplo: mcp.casa.example, 192.168.1.20. Separe com vírgulas.
+remote-cert-hosts = O endereço DESTE computador, como o outro vai digitá-lo
+remote-cert-hosts-help = O outro computador se conecta a este endereço e o confere com o certificado; use o IP ou o nome deste computador, não o do outro. Por exemplo: 192.168.1.20, mcp.casa.example. Separe com vírgulas.
 remote-cert-make = Criar o certificado
 remote-cert-replace = Substituir o certificado
 remote-cert-never-shown = A chave privada é criada quando você aplica a mudança. Ela nunca é mostrada e só o servidor MCP consegue lê-la.

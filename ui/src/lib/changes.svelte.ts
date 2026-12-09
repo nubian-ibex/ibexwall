@@ -24,6 +24,8 @@ class Changes {
   drafts = $state<Draft[]>([]);
   /** What the open review panel works on, or null while it is closed. */
   panel = $state<Draft[] | null>(null);
+  /** Which `ChangeFlow` opened the panel, so only that one says "applied". */
+  owner: object | null = null;
   private listeners = new Set<() => void>();
 
   get total(): number {
@@ -53,7 +55,13 @@ class Changes {
   }
 
   /** Opens the review for one deliberate action. */
-  propose(plugin: string, patch: Record<string, unknown> = {}, label = '') {
+  propose(
+    plugin: string,
+    patch: Record<string, unknown> = {},
+    label = '',
+    owner: object | null = null,
+  ) {
+    this.owner = owner;
     this.panel = [{ id: `direct-${plugin}`, source: 'direct', plugin, patch, count: 1, label }];
   }
 

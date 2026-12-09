@@ -1,3 +1,10 @@
+ibexwall (0.9.1) unstable; urgency=medium
+
+  * Remote access to the assistant server starts and follows its settings;
+    see CHANGELOG.md.
+
+ -- Nubian Ibex <maintainers@nubian-ibex.invalid>  Wed, 09 Dec 2026 18:00:00 +0000
+
 ibexwall (0.9.0) unstable; urgency=medium
 
   * The 0.9.0 release: traffic volume per program, Ask and Block by name on

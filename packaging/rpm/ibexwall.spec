@@ -14,7 +14,7 @@
 %global __strip /bin/true
 
 Name:           ibexwall
-Version:        0.9.0
+Version:        0.9.1
 Release:        1%{?dist}
 Summary:        Security center for Linux
 License:        GPL-3.0-or-later
@@ -170,6 +170,10 @@ if [ "$1" -ge 1 ]; then
 fi
 
 %changelog
+* Wed Dec 09 2026 Nubian Ibex <maintainers@nubian-ibex.invalid> - 0.9.1-1
+- Remote access to the assistant server starts and follows its settings;
+  see CHANGELOG.md.
+
 * Wed Dec 02 2026 Nubian Ibex <maintainers@nubian-ibex.invalid> - 0.9.0-1
 - The 0.9.0 release: traffic volume per program, Ask and Block by name on
   Debian and Ubuntu, and openSUSE Leap 16; see CHANGELOG.md.

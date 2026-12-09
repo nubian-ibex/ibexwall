@@ -6,6 +6,22 @@
 Versions follow [Semantic Versioning](https://semver.org). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 0.9.1 - 2026-12-09
+
+### Fixed
+
+- Remote access for AI assistants works. Turning it on now starts the
+  server, turning it off stops it, and a new certificate or key restarts it,
+  so the old ones stop being valid. Before, the port stayed closed and
+  nothing picked up a change.
+- The certificate field says it needs this computer's own address; reading
+  it as the other computer's address made certificates that could never
+  match.
+- Each step of the Connect an AI screen says when it is applied, instead of
+  keeping its button and its hint.
+- An assistant sees its own proposals in `list_proposals`; it always got an
+  empty list.
+
 ## 0.9.0 - 2026-12-02
 
 ### Added

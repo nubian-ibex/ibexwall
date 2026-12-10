@@ -963,7 +963,8 @@ async fn dispatch_policy(
                 .decode(scope_b64)
                 .map_err(|_| invalid_argument("code", "bad scope encoding".into()))?;
             let trust_dir = ibexwall_proto::names::path_under(&core.root, "/etc/ibexwall/trust");
-            let anchor_path = trust_dir.join(format!("{key_id}.pub"));
+            let anchor_path = crate::policy::anchor_path(&trust_dir, key_id)
+                .ok_or_else(|| invalid_argument("code", "unknown key".into()))?;
             let key_bytes = crate::policy::anchor_public_key(&anchor_path)
                 .map_err(|_| invalid_argument("code", "unknown key".into()))?;
             use ed25519_dalek::Verifier as _;

@@ -38,6 +38,20 @@ pub enum PolicyVerifyError {
     VersionRollback { current: u64, offered: u64 },
 }
 
+/// The trust anchor file for a key id. The id is the signer's word, so it may
+/// only be a plain file name: a `/` or `..` would walk out of the trust
+/// directory and verify against a key the caller chose. `None` for anything
+/// else.
+pub fn anchor_path(anchor_dir: &Path, key_id: &str) -> Option<std::path::PathBuf> {
+    let plain = !key_id.is_empty()
+        && key_id.len() <= 64
+        && !key_id.starts_with('.')
+        && key_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    plain.then(|| anchor_dir.join(format!("{key_id}.pub")))
+}
+
 /// Reads a minisign-format public key file (comment line, then base64
 /// of `Ed` + key id + the 32-byte ed25519 key) and returns the raw key.
 pub fn anchor_public_key(path: &Path) -> Result<[u8; 32], PolicyVerifyError> {
@@ -94,7 +108,8 @@ pub fn verify_bundle(
     if crate::compliance::parse_unix(&bundle.expires_at) <= now_unix {
         return Err(PolicyVerifyError::Expired(bundle.expires_at.clone()));
     }
-    let anchor_path = anchor_dir.join(format!("{}.pub", signature.key_id));
+    let anchor_path = anchor_path(anchor_dir, &signature.key_id)
+        .ok_or_else(|| PolicyVerifyError::UnknownKey(signature.key_id.clone()))?;
     if !anchor_path.is_file() {
         return Err(PolicyVerifyError::UnknownKey(signature.key_id.clone()));
     }
@@ -123,6 +138,28 @@ pub fn verify_bundle(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_key_id_can_only_be_a_plain_file_name() {
+        let dir = std::path::Path::new("/etc/ibexwall/trust");
+        assert_eq!(
+            super::anchor_path(dir, "acme-2026.v1").unwrap(),
+            dir.join("acme-2026.v1.pub")
+        );
+        for bad in [
+            "../../../tmp/mine",
+            "/tmp/mine",
+            "a/b",
+            "..",
+            ".hidden",
+            "",
+            "a\0b",
+            "a b",
+            &"x".repeat(65),
+        ] {
+            assert!(super::anchor_path(dir, bad).is_none(), "{bad:?}");
+        }
+    }
+
     use super::*;
     use ed25519_dalek::Signer as _;
 

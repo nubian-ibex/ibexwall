@@ -4,6 +4,7 @@
 //! systemd unit control. The real implementation shells out to
 //! `systemctl` with fixed argv (never a shell, never interpolation).
 
+use crate::deadline::{OutputWithin as _, PLUGIN, QUICK, SERVICE};
 use std::collections::BTreeMap;
 
 use std::process::Command;
@@ -120,7 +121,9 @@ fn action_arguments(unit: &str, action: UnitAction, now: bool) -> Vec<&str> {
 }
 
 fn systemctl(args: &[&str]) -> anyhow::Result<String> {
-    let output = Command::new("systemctl").args(args).output()?;
+    let output = Command::new("systemctl")
+        .args(args)
+        .output_within(SERVICE)?;
     if !output.status.success() {
         anyhow::bail!(
             "systemctl {} failed ({}): {}",
@@ -139,7 +142,7 @@ impl Systemd for RealSystemd {
             // any other failure only means the checks run a little early.
             let _ = Command::new("systemctl")
                 .args(["is-system-running", "--wait", "--quiet"])
-                .output();
+                .output_within(PLUGIN);
         }
     }
 
@@ -189,7 +192,7 @@ impl Systemd for RealSystemd {
         for arg in exec_args {
             command.arg(arg);
         }
-        let output = command.output()?;
+        let output = command.output_within(PLUGIN)?;
         if !output.status.success() {
             anyhow::bail!(
                 "executor unit {unit_name} failed ({}): {}",
@@ -210,7 +213,7 @@ impl Systemd for RealSystemd {
         // status says nothing; only the text does.
         let output = Command::new("systemctl")
             .args(["is-enabled", unit])
-            .output()?;
+            .output_within(QUICK)?;
         let enabled = classify_enabled(&String::from_utf8_lossy(&output.stdout))?;
         let active = systemctl(&["is-active", "--quiet", unit])
             .map(|_| true)
@@ -238,7 +241,7 @@ impl Systemd for RealSystemd {
         self.enabled
             && Command::new("systemctl")
                 .args(["is-active", unit])
-                .output()
+                .output_within(QUICK)
                 .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).trim() == "activating")
     }
 

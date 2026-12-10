@@ -6,8 +6,9 @@
 //! helper that runs inside a transient unit whose `ReadWritePaths` are
 //! limited to one transaction (ADR-0026).
 
+use crate::deadline::OutputWithin as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -275,8 +276,7 @@ pub fn execute(op: &Op, sys: &crate::SysBundle) -> Result<()> {
             // stdio deadlocks once the child fills the pipe buffer.
             let output = Command::new(path)
                 .args(args)
-                .stdin(Stdio::null())
-                .output()
+                .output_within(crate::deadline::PLUGIN)
                 .with_context(|| format!("spawning {path}"))?;
             if !output.status.success() {
                 bail!(

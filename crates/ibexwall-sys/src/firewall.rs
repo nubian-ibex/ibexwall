@@ -5,7 +5,8 @@
 //! `ibexwall_firewall::action`, with an argv the core itself built. Never a
 //! shell, never anything else.
 
-use std::process::{Command, Stdio};
+use crate::deadline::OutputWithin as _;
+use std::process::Command;
 use std::sync::Mutex;
 
 use anyhow::{Result, bail};
@@ -33,8 +34,7 @@ impl Runner for RealRunner {
         }
         let output = Command::new(program)
             .args(args)
-            .stdin(Stdio::null())
-            .output()?;
+            .output_within(crate::deadline::PLUGIN)?;
         if !output.status.success() {
             bail!(
                 "{} failed ({}): {}{}",

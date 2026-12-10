@@ -12,6 +12,7 @@
 
 pub mod browser;
 pub mod clock;
+pub mod deadline;
 pub mod firewall;
 pub mod flatpak;
 pub mod fs;

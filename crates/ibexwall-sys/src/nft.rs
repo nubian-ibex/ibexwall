@@ -7,6 +7,7 @@
 //! to libnftables JSON and applies it atomically. Prior chain contents are
 //! captured so a transaction can be undone exactly.
 
+use crate::deadline::{OutputWithin as _, QUICK};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -485,7 +486,7 @@ impl Nft for RealNft {
     fn capture(&self, chain: &str) -> Result<Option<Value>> {
         let output = Command::new("nft")
             .args(["-j", "list", "chain", "inet", NFT_TABLE, chain])
-            .output()
+            .output_within(QUICK)
             .context("spawning nft")?;
         if !output.status.success() {
             if absent_ok(&output.stderr) {
@@ -506,7 +507,7 @@ impl Nft for RealNft {
     fn chains(&self) -> Result<Vec<String>> {
         let output = match Command::new("nft")
             .args(["-j", "list", "table", "inet", NFT_TABLE])
-            .output()
+            .output_within(QUICK)
         {
             Ok(output) => output,
             // No nft installed: there are no chains of ours to list.
@@ -556,7 +557,7 @@ impl Nft for RealNft {
 fn table_is_empty() -> bool {
     let Ok(output) = Command::new("nft")
         .args(["-j", "list", "table", "inet", NFT_TABLE])
-        .output()
+        .output_within(QUICK)
     else {
         return false;
     };

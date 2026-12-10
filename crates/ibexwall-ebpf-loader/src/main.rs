@@ -7,6 +7,7 @@
 
 mod ask;
 mod btf;
+mod seed;
 mod traffic;
 
 use std::path::{Path, PathBuf};
@@ -50,6 +51,11 @@ pub fn load_and_attach(elf: &Path, cgroup_root: &Path) -> Result<(aya::Ebpf, Opt
     // connections, but a program that exits before `/proc` is read has no
     // path and per-program rules match nothing: degrade, do not fail.
     let degraded = capture_exec(&mut ebpf)?;
+    // Programs already running were executed before this loader started.
+    match seed::seed(&mut ebpf, Path::new("/proc")) {
+        Ok(count) => eprintln!("ibexwall-ebpf-loader: {count} running programs known"),
+        Err(error) => eprintln!("ibexwall-ebpf-loader: could not read running programs: {error:#}"),
+    }
     for program in [
         "ibexwall_connect4",
         "ibexwall_connect6",

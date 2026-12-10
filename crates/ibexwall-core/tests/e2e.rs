@@ -1822,7 +1822,9 @@ async fn bytes_per_socket_reach_the_program_that_owns_it() {
     }
     let sandbox = prepare_sandbox();
     let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
-    // The list and the chart read the clock themselves.
+    // The list and the chart read the clock themselves, so everything is
+    // placed in the past: a time ahead could land in a chart step not yet
+    // drawn when a quarter hour turns in between.
     let now = ibexwall_sys::Clock::unix_now(&ibexwall_sys::RealClock);
 
     let mut line: serde_json::Value = serde_json::from_str(&connection_line(
@@ -1834,14 +1836,14 @@ async fn bytes_per_socket_reach_the_program_that_owns_it() {
     .unwrap();
     line["cookie"] = json!(77);
     core.monitor
-        .ingest_line(&core, &line.to_string(), now)
+        .ingest_line(&core, &line.to_string(), now - 30)
         .unwrap();
     // Two reads, one of them for a socket nobody announced.
     core.monitor
-        .ingest_line(&core, r#"{"traffic":[[77,1000,200],[99,5,5]]}"#, now + 10)
+        .ingest_line(&core, r#"{"traffic":[[77,1000,200],[99,5,5]]}"#, now - 20)
         .unwrap();
     core.monitor
-        .ingest_line(&core, r#"{"traffic":[[77,24,0]]}"#, now + 20)
+        .ingest_line(&core, r#"{"traffic":[[77,24,0]]}"#, now - 10)
         .unwrap();
 
     let listed = client

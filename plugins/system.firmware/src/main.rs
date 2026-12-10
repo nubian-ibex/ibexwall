@@ -109,6 +109,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             Severity::Low,
             Some(Remediation {
                 plan_template: Some("firmware.refresh".into()),
+                patch: Some(serde_json::json!({})),
                 may_affect_keys: vec![],
             }),
         ));

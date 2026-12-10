@@ -275,6 +275,7 @@ fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             references: vec![],
             remediation: template.map(|t| Remediation {
                 plan_template: Some(t.into()),
+                patch: None,
                 may_affect_keys: vec!["persistence-may-affect".into()],
             }),
             status: FindingStatus::Open,

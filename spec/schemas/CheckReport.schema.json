@@ -138,6 +138,10 @@
           },
           "type": "array"
         },
+        "patch": {
+          "default": null,
+          "description": "The configuration the finding's plugin is planned with to fix it\n(ADR-0054). Set only when planning with exactly this is the whole fix\nand safe to offer; a fix that needs a choice by the person leaves it\nunset, and the screen sends them to the plugin's own screen. The\nchange still goes through the review panel."
+        },
         "plan_template": {
           "default": null,
           "description": "Plan template id the core can render into a previewable plan.",

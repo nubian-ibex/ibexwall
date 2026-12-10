@@ -128,6 +128,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
                 references: vec![],
                 remediation: Some(Remediation {
                     plan_template: Some("coredump.disable".into()),
+                    patch: Some(serde_json::json!({})),
                     may_affect_keys: vec!["coredump-may-affect-debugging".into()],
                 }),
                 status: FindingStatus::Open,

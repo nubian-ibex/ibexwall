@@ -5,3 +5,5 @@ updates-auto-missing-summary = { $tool } is not installed, so updates wait for y
 updates-may-affect-reboots = Services may restart when they are updated, and some updates ask for a reboot.
 updates-signatures-title = Package signatures are not verified
 updates-signatures-summary = The package manager has been set to accept unsigned or unauthenticated packages.
+updates-automatic-name = Automatic security updates
+updates-signatures-name = Update signatures are checked

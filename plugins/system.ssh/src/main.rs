@@ -314,6 +314,9 @@ fn evaluate_settings(
                 references: vec![],
                 remediation: template.then(|| Remediation {
                     plan_template: Some("ssh.harden".into()),
+                    // Turning passwords off can lock the person out: they
+                    // choose it on the screen, it is never offered as a click.
+                    patch: None,
                     may_affect_keys: may.iter().map(|s| s.to_string()).collect(),
                 }),
                 status: FindingStatus::Open,

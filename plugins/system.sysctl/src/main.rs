@@ -480,6 +480,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             }],
             remediation: Some(Remediation {
                 plan_template: Some("sysctl.harden".into()),
+                patch: Some(serde_json::json!({ "preset": "recommended" })),
                 may_affect_keys: entry.may_affect.map(str::to_string).into_iter().collect(),
             }),
             status: FindingStatus::Open,
@@ -736,6 +737,10 @@ mod tests {
                 .as_deref()
                 == Some("sysctl.harden")
         );
+        // The fix on offer is a change this plugin itself will plan.
+        let patch = finding.remediation.as_ref().unwrap().patch.clone().unwrap();
+        let config: Config = serde_json::from_value(patch).unwrap();
+        assert!(!plan(&sandbox, &config).unwrap().is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

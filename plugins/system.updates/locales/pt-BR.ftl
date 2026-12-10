@@ -5,3 +5,5 @@ updates-auto-missing-summary = { $tool } não está instalado, então as atualiz
 updates-may-affect-reboots = Serviços podem reiniciar quando são atualizados, e algumas atualizações pedem reinicialização.
 updates-signatures-title = As assinaturas dos pacotes não são verificadas
 updates-signatures-summary = O gerenciador de pacotes foi configurado para aceitar pacotes não assinados ou não autenticados.
+updates-automatic-name = Atualizações de segurança automáticas
+updates-signatures-name = Assinaturas das atualizações são verificadas

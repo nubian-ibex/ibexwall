@@ -107,6 +107,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             "off",
             Some(Remediation {
                 plan_template: Some("usb.guard".into()),
+                patch: None,
                 may_affect_keys: vec!["usb-may-affect-new-devices".into()],
             }),
         ));

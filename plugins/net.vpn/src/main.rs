@@ -361,6 +361,7 @@ fn evaluate(sandbox: &Sandbox, active_kinds: &[String], detected_at: &str) -> Ch
             references: vec![],
             remediation: template.map(|t| Remediation {
                 plan_template: Some(t.into()),
+                patch: None,
                 may_affect_keys: vec!["vpn-may-affect-network".into(), "vpn-may-affect-lan".into()],
             }),
             status: FindingStatus::Open,

@@ -5,7 +5,7 @@ type Info (api: int, degraded: []string, distro: string, features: []string, ker
 type ProtectionStatus (detail: ?string, plugin: string, state: string, summary_key: string)
 type Posture (generated_at: string, open_findings: int, protections: []ProtectionStatus, results: ?[]CheckResult, score: ?int)
 type Reference (framework: string, id: string, url: ?string)
-type Remediation (may_affect_keys: ?[]string, plan_template: ?string)
+type Remediation (may_affect_keys: ?[]string, patch: ?object, plan_template: ?string)
 type FindingStatus (open, accepted_risk, resolved)
 type Finding (args: ?[string]string, detected_at: string, id: string, plugin: string, references: ?[]Reference, remediation: ?Remediation, severity: Severity, status: FindingStatus, summary_key: string, title_key: string)
 type PluginOrigin (official, community, local)

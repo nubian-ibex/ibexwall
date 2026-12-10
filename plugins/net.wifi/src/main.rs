@@ -182,6 +182,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
             args,
             Some(Remediation {
                 plan_template: Some("wifi.mac".into()),
+                patch: None,
                 may_affect_keys: vec![
                     "wifi-may-affect-captive".into(),
                     "wifi-may-affect-filters".into(),

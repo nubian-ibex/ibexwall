@@ -5,3 +5,5 @@ updates-auto-missing-summary = { $tool } no está instalada, así que las actual
 updates-may-affect-reboots = Los servicios pueden reiniciarse al actualizarse, y algunas actualizaciones piden reiniciar el equipo.
 updates-signatures-title = Las firmas de los paquetes no se verifican
 updates-signatures-summary = El gestor de paquetes se configuró para aceptar paquetes sin firmar o sin autenticar.
+updates-automatic-name = Actualizaciones de seguridad automáticas
+updates-signatures-name = Se comprueban las firmas de las actualizaciones

@@ -4,3 +4,4 @@ cves-more-title = Há mais atualizações de segurança esperando
 cves-more-summary = Mais { $count } atualizações de segurança não estão listadas aqui.
 cves-affected-title = { $package } tem vulnerabilidades conhecidas
 cves-affected-summary = { $package } é afetado por { $cves }.
+vuln-cves-name = Atualizações de segurança pendentes

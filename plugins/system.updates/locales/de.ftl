@@ -5,3 +5,5 @@ updates-auto-missing-summary = { $tool } ist nicht installiert, daher warten Upd
 updates-may-affect-reboots = Dienste können bei Updates neu starten, und manche Updates verlangen einen Neustart.
 updates-signatures-title = Paketsignaturen werden nicht geprüft
 updates-signatures-summary = Der Paketmanager akzeptiert unsignierte oder nicht authentifizierte Pakete.
+updates-automatic-name = Automatische Sicherheitsupdates
+updates-signatures-name = Signaturen der Updates werden geprüft

@@ -5,3 +5,5 @@ updates-auto-missing-summary = { $tool } n'est pas installé, donc les mises à 
 updates-may-affect-reboots = Des services peuvent redémarrer lors de leur mise à jour, et certaines mises à jour demandent un redémarrage.
 updates-signatures-title = Les signatures des paquets ne sont pas vérifiées
 updates-signatures-summary = Le gestionnaire de paquets accepte les paquets non signés ou non authentifiés.
+updates-automatic-name = Mises à jour de sécurité automatiques
+updates-signatures-name = Les signatures des mises à jour sont vérifiées

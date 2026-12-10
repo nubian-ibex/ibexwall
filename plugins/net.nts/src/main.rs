@@ -210,6 +210,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
                     "off",
                     Some(Remediation {
                         plan_template: Some("nts.enable".into()),
+                        patch: None,
                         may_affect_keys: vec![
                             "nts-may-affect-firewall-4460".into(),
                             "nts-may-affect-clock".into(),

@@ -238,6 +238,13 @@ pub struct Remediation {
     /// Plan template id the core can render into a previewable plan.
     #[serde(default)]
     pub plan_template: Option<String>,
+    /// The configuration the finding's plugin is planned with to fix it
+    /// (ADR-0054). Set only when planning with exactly this is the whole fix
+    /// and safe to offer; a fix that needs a choice by the person leaves it
+    /// unset, and the screen sends them to the plugin's own screen. The
+    /// change still goes through the review panel.
+    #[serde(default)]
+    pub patch: Option<serde_json::Value>,
     /// Fluent keys for the "may affect" callout.
     #[serde(default)]
     pub may_affect_keys: Vec<String>,
@@ -665,6 +672,7 @@ mod tests {
             }],
             remediation: Some(Remediation {
                 plan_template: Some("posture.enable-secure-boot".into()),
+                patch: None,
                 may_affect_keys: vec!["secure-boot-may-affect-reboot".into()],
             }),
             status: FindingStatus::Open,

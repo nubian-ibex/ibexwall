@@ -230,6 +230,7 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
                     references: vec![],
                     remediation: installed.then(|| Remediation {
                         plan_template: Some("updates.automatic".into()),
+                        patch: Some(serde_json::json!({})),
                         may_affect_keys: may,
                     }),
                     status: FindingStatus::Open,

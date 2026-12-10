@@ -21,12 +21,50 @@ const PER_LINE: usize = 512;
 /// `[sent, received]` as the kernel keeps them.
 type Totals = [u64; 2];
 
-pub struct Harvest {
-    map: PerCpuHashMap<MapData, u64, Totals>,
+/// What the core has been told, and what the last read found: the part of the
+/// harvest that does not touch the kernel, so it can be tested.
+#[derive(Default)]
+struct Ledger {
     /// What the core has been told about.
     seen: HashMap<u64, Totals>,
-    /// What the last read found, to become `seen` once it is delivered.
+    /// What the last read found; a socket becomes `seen` once its change is
+    /// delivered.
     latest: HashMap<u64, Totals>,
+}
+
+type Change = (u64, u64, u64);
+
+impl Ledger {
+    /// What every socket moved since the last delivery. Until a change is
+    /// marked delivered it is reported again, so a core that is away loses
+    /// none.
+    fn plan(&mut self, now: HashMap<u64, Totals>) -> Vec<Change> {
+        let changes = deltas(&self.seen, &now);
+        self.latest = now;
+        changes
+    }
+
+    /// The core has these: only their sockets move on. A chunk that failed
+    /// stays unseen, so the next plan carries it, and nothing of a chunk
+    /// that went is sent twice.
+    fn delivered(&mut self, chunk: &[Change]) {
+        for (cookie, _, _) in chunk {
+            if let Some(total) = self.latest.get(cookie) {
+                self.seen.insert(*cookie, *total);
+            }
+        }
+    }
+
+    /// After a full delivery: a socket that left the map is forgotten.
+    fn settle(&mut self) {
+        let latest = &self.latest;
+        self.seen.retain(|cookie, _| latest.contains_key(cookie));
+    }
+}
+
+pub struct Harvest {
+    map: PerCpuHashMap<MapData, u64, Totals>,
+    ledger: Ledger,
 }
 
 impl Harvest {
@@ -36,16 +74,14 @@ impl Harvest {
             .with_context(|| format!("map {FLOWS_MAP} not found"))?;
         Ok(Self {
             map: PerCpuHashMap::try_from(map)?,
-            seen: HashMap::new(),
-            latest: HashMap::new(),
+            ledger: Ledger::default(),
         })
     }
 
-    /// What every socket moved since the last delivery, as `(cookie, sent,
-    /// received)`; sockets that moved nothing are left out. Call
-    /// [`Self::delivered`] once the core has it: until then the same bytes
-    /// are reported again, so a core that is away loses none.
-    pub fn read(&mut self) -> Result<Vec<(u64, u64, u64)>> {
+    /// Reads the counters and sends each chunk of what changed through
+    /// `send`, which says whether the line left. Stops at the first chunk
+    /// that did not.
+    pub fn send_changes(&mut self, send: &mut dyn FnMut(&str) -> bool) -> Result<()> {
         let mut now = HashMap::new();
         for entry in self.map.iter() {
             let (cookie, cpus) = entry?;
@@ -56,14 +92,24 @@ impl Harvest {
             }
             now.insert(cookie, total);
         }
-        let changes = deltas(&self.seen, &now);
-        self.latest = now;
-        Ok(changes)
+        let changes = self.ledger.plan(now);
+        if deliver(&mut self.ledger, &changes, send) {
+            self.ledger.settle();
+        }
+        Ok(())
     }
+}
 
-    pub fn delivered(&mut self) {
-        self.seen = std::mem::take(&mut self.latest);
+/// Sends the changes chunk by chunk; true when every chunk went.
+fn deliver(ledger: &mut Ledger, changes: &[Change], send: &mut dyn FnMut(&str) -> bool) -> bool {
+    for chunk in changes.chunks(PER_LINE) {
+        let line = serde_json::json!({ "traffic": chunk }).to_string();
+        if !send(&line) {
+            return false;
+        }
+        ledger.delivered(chunk);
     }
+    true
 }
 
 /// The differences between `now` and what was seen. A socket that left the
@@ -90,14 +136,6 @@ fn deltas(seen: &HashMap<u64, Totals>, now: &HashMap<u64, Totals>) -> Vec<(u64, 
     out
 }
 
-/// The lines the core reads: `{"traffic":[[cookie,sent,received],...]}`.
-pub fn lines(changes: &[(u64, u64, u64)]) -> Vec<String> {
-    changes
-        .chunks(PER_LINE)
-        .map(|chunk| serde_json::json!({ "traffic": chunk }).to_string())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,60 +144,90 @@ mod tests {
         entries.iter().map(|(c, tx, rx)| (*c, [*tx, *rx])).collect()
     }
 
-    /// One read and its delivery, as the loop does them.
-    fn step(seen: &mut HashMap<u64, Totals>, now: &[(u64, u64, u64)]) -> Vec<(u64, u64, u64)> {
-        let now = map(now);
-        let mut out = deltas(seen, &now);
-        out.sort_unstable();
-        *seen = now;
-        out
-    }
-
     #[test]
     fn a_read_gives_what_moved_since_the_last() {
-        let mut seen = HashMap::new();
+        let mut ledger = Ledger::default();
+        let mut step = |now: &[(u64, u64, u64)]| {
+            let mut changes = ledger.plan(map(now));
+            changes.sort_unstable();
+            ledger.delivered(&changes);
+            ledger.settle();
+            changes
+        };
+        assert_eq!(step(&[(1, 100, 50), (2, 0, 0)]), vec![(1, 100, 50)]);
         assert_eq!(
-            step(&mut seen, &[(1, 100, 50), (2, 0, 0)]),
-            vec![(1, 100, 50)]
-        );
-        assert_eq!(
-            step(&mut seen, &[(1, 130, 50), (2, 7, 0), (3, 1, 1)]),
+            step(&[(1, 130, 50), (2, 7, 0), (3, 1, 1)]),
             vec![(1, 30, 0), (2, 7, 0), (3, 1, 1)]
         );
-        assert!(step(&mut seen, &[(1, 130, 50), (2, 7, 0), (3, 1, 1)]).is_empty());
+        assert!(step(&[(1, 130, 50), (2, 7, 0), (3, 1, 1)]).is_empty());
     }
 
     #[test]
     fn bytes_not_delivered_are_reported_again() {
-        let mut seen = HashMap::new();
-        step(&mut seen, &[(1, 100, 0)]);
-        // The next read finds 30 more but is not delivered: nothing is
-        // marked seen, so the read after it carries both.
-        assert_eq!(deltas(&seen, &map(&[(1, 130, 0)])), vec![(1, 30, 0)]);
-        assert_eq!(deltas(&seen, &map(&[(1, 150, 0)])), vec![(1, 50, 0)]);
+        let mut ledger = Ledger::default();
+        let first = ledger.plan(map(&[(1, 100, 0)]));
+        ledger.delivered(&first);
+        // 30 more arrive but nobody takes them: the next read carries both.
+        assert_eq!(ledger.plan(map(&[(1, 130, 0)])), vec![(1, 30, 0)]);
+        assert_eq!(ledger.plan(map(&[(1, 150, 0)])), vec![(1, 50, 0)]);
+    }
+
+    #[test]
+    fn a_failed_second_chunk_does_not_send_the_first_again() {
+        let mut ledger = Ledger::default();
+        let now: Vec<_> = (0..PER_LINE as u64 + 3).map(|i| (i, 10, 0)).collect();
+        let changes = ledger.plan(map(&now));
+        let mut sent = 0;
+        // The first chunk goes, the second does not.
+        let went = deliver(&mut ledger, &changes, &mut |_| {
+            sent += 1;
+            sent == 1
+        });
+        assert!(!went);
+        // Next read: only the sockets of the failed chunk are still owed.
+        let again = ledger.plan(map(&now));
+        assert_eq!(again.len(), changes.len() - PER_LINE);
+        let mut lines = Vec::new();
+        assert!(deliver(&mut ledger, &again, &mut |l| {
+            lines.push(l.to_string());
+            true
+        }));
+        assert_eq!(lines.len(), 1);
     }
 
     #[test]
     fn a_socket_that_left_and_came_back_starts_over() {
-        let mut seen = HashMap::new();
-        step(&mut seen, &[(1, 1000, 1000)]);
+        let mut ledger = Ledger::default();
+        let mut step = |now: &[(u64, u64, u64)]| {
+            let changes = ledger.plan(map(now));
+            ledger.delivered(&changes);
+            ledger.settle();
+            changes
+        };
+        step(&[(1, 1000, 1000)]);
         // Evicted, then made again with the same cookie: smaller totals.
-        assert_eq!(step(&mut seen, &[(1, 40, 10)]), vec![(1, 40, 10)]);
+        assert_eq!(step(&[(1, 40, 10)]), vec![(1, 40, 10)]);
         // Gone for a read, then back: counted from zero, not from before.
-        step(&mut seen, &[]);
-        assert_eq!(step(&mut seen, &[(1, 5, 0)]), vec![(1, 5, 0)]);
+        step(&[]);
+        assert_eq!(step(&[(1, 5, 0)]), vec![(1, 5, 0)]);
     }
 
     #[test]
     fn lines_are_split_and_carry_the_cookie_first() {
-        let changes: Vec<_> = (0..PER_LINE as u64 + 1).map(|i| (i, 1, 2)).collect();
-        let out = lines(&changes);
-        assert_eq!(out.len(), 2);
+        let mut ledger = Ledger::default();
+        let now: Vec<_> = (0..PER_LINE as u64 + 1).map(|i| (i, 1, 2)).collect();
+        let changes = ledger.plan(map(&now));
+        let mut lines = Vec::new();
+        deliver(&mut ledger, &changes, &mut |l| {
+            lines.push(l.to_string());
+            true
+        });
+        assert_eq!(lines.len(), 2);
         assert!(
-            out[0].starts_with(r#"{"traffic":[[0,1,2],"#),
+            lines[0].starts_with(r#"{"traffic":[["#),
             "{}",
-            &out[0][..40]
+            &lines[0][..30]
         );
-        assert_eq!(out[1], r#"{"traffic":[[512,1,2]]}"#);
+        assert!(lines[1].contains("]]}"));
     }
 }

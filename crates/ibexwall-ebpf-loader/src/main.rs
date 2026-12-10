@@ -102,16 +102,9 @@ fn attach_counters(ebpf: &mut aya::Ebpf, cgroup_dir: &std::fs::File) {
 fn harvest_loop(mut harvest: traffic::Harvest, sink: std::sync::Arc<std::sync::Mutex<Sink>>) {
     loop {
         std::thread::sleep(traffic::INTERVAL);
-        let changes = match harvest.read() {
-            Ok(changes) => changes,
-            Err(error) => {
-                eprintln!("ibexwall-ebpf-loader: reading the counters failed: {error:#}");
-                continue;
-            }
-        };
         let mut sink = sink.lock().expect("lock poisoned");
-        if traffic::lines(&changes).iter().all(|line| sink.send(line)) {
-            harvest.delivered();
+        if let Err(error) = harvest.send_changes(&mut |line| sink.send(line)) {
+            eprintln!("ibexwall-ebpf-loader: reading the counters failed: {error:#}");
         }
     }
 }

@@ -56,6 +56,9 @@ pub struct Layers {
     /// Layer files that could not be read at start: the daemon runs on the
     /// others rather than not at all, and says so in `GetInfo`.
     pub problems: Vec<String>,
+    /// `org.toml` exists and cannot be read: the locks it held are unknown,
+    /// so every key counts as locked until it parses again (fail closed).
+    org_unreadable: bool,
     root: PathBuf,
 }
 
@@ -74,11 +77,20 @@ impl Layers {
     pub fn load_lenient(root: &Path) -> Self {
         let config_dir = ibexwall_proto::names::path_under(root, names::CONFIG_DIR);
         let mut problems = Vec::new();
+        let mut org_unreadable = false;
         let mut layer = |name: &str| match load_layer(&config_dir.join(name)) {
             Ok(layer) => layer,
             Err(error) => {
                 tracing::error!(file = name, error = %format!("{error:#}"), "unusable configuration file, ignoring it");
-                problems.push(format!("configuration {name} is unusable and ignored"));
+                if name == "org.toml" {
+                    org_unreadable = true;
+                    problems.push(
+                        "configuration org.toml is unusable: every setting is locked until it is fixed"
+                            .into(),
+                    );
+                } else {
+                    problems.push(format!("configuration {name} is unusable and ignored"));
+                }
                 LayerFile::default()
             }
         };
@@ -90,6 +102,7 @@ impl Layers {
             profile,
             org,
             locks: org_locks(&config_dir),
+            org_unreadable,
             problems,
             root: root.to_path_buf(),
         }
@@ -104,6 +117,7 @@ impl Layers {
             org: load_layer(&config_dir.join("org.toml"))?,
             locks: org_locks(&config_dir),
             problems: Vec::new(),
+            org_unreadable: false,
             root: root.to_path_buf(),
         };
         Ok(layers)
@@ -128,6 +142,9 @@ impl Layers {
 
     /// Is `plugin.key` (or the whole plugin via `plugin.*`) locked?
     pub fn is_locked(&self, plugin: &str, key: &str) -> Option<&str> {
+        if self.org_unreadable {
+            return Some("org.toml is unreadable");
+        }
         for pattern in &self.locks {
             let plugin_glob = format!("{plugin}.*");
             let exact_key = format!("{plugin}.{key}");
@@ -255,6 +272,9 @@ mod tests {
         assert!(layers.org.plugins.is_empty());
         assert_eq!(layers.problems.len(), 1, "{:?}", layers.problems);
         assert!(layers.problems[0].contains("org.toml"));
+        // Its locks are unknown, so nothing may be changed meanwhile.
+        assert!(layers.is_locked("net.dns", "upstream").is_some());
+        assert!(layers.is_locked("system.sysctl", "anything").is_some());
         // The file is left for the person to fix.
         assert!(config_dir.join("org.toml").exists());
         std::fs::remove_dir_all(root).unwrap();

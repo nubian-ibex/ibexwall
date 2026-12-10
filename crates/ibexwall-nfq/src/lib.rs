@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{self, AddressFamily, SocketType};
+use rustix::net::{self, AddressFamily, SocketAddrAny, SocketType};
 
 const NLMSG_ERROR: u16 = 2;
 const NLM_F_REQUEST: u16 = 1;
@@ -279,8 +279,15 @@ impl Queue {
             // Each request is acknowledged; a refusal (queue already bound
             // by someone else, no permission) is reported here.
             let mut buffer = [0u8; 4096];
-            let received = net::recv(&queue.fd, &mut buffer, net::RecvFlags::empty())?;
-            if let Some(errno) = parse(&buffer[..received.0.min(buffer.len())]).error {
+            let (_, received, from) =
+                net::recvfrom(&queue.fd, &mut buffer, net::RecvFlags::empty())?;
+            if !from_kernel(from) {
+                return Err(io::Error::other(format!(
+                    "configuration step {} of queue {number} was answered by a process, not the kernel",
+                    step + 1
+                )));
+            }
+            if let Some(errno) = parse(&buffer[..received.min(buffer.len())]).error {
                 let cause = io::Error::from_raw_os_error(errno);
                 return Err(io::Error::new(
                     cause.kind(),
@@ -325,8 +332,14 @@ impl Queue {
             return Ok(vec![]);
         }
         let mut buffer = vec![0u8; 65536 + 4096];
-        let received = net::recv(&self.fd, &mut buffer, net::RecvFlags::empty())?;
-        Ok(parse(&buffer[..received.0.min(buffer.len())]).packets)
+        let (_, received, from) = net::recvfrom(&self.fd, &mut buffer, net::RecvFlags::empty())?;
+        // A netlink socket takes datagrams from any process that knows its
+        // port id, which is the pid. Only the kernel (port 0) may hand us a
+        // packet to judge; anything else is a forgery and is dropped.
+        if !from_kernel(from) {
+            return Ok(vec![]);
+        }
+        Ok(parse(&buffer[..received.min(buffer.len())]).packets)
     }
 
     /// Answers a packet.
@@ -337,9 +350,23 @@ impl Queue {
     }
 }
 
+/// True when a datagram came from the kernel: netlink port 0.
+fn from_kernel(from: Option<SocketAddrAny>) -> bool {
+    from.and_then(|addr| SocketAddrNetlink::try_from(addr).ok())
+        .is_some_and(|addr| addr.pid() == 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_kernel_may_hand_over_a_packet() {
+        let from = |pid| Some(SocketAddrAny::from(SocketAddrNetlink::new(pid, 0)));
+        assert!(from_kernel(from(0)));
+        assert!(!from_kernel(from(4242)));
+        assert!(!from_kernel(None));
+    }
 
     /// A packet message as the kernel sends it.
     fn packet_message(id: u32, mark: u32, payload: &[u8]) -> Vec<u8> {

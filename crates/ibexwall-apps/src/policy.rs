@@ -144,8 +144,26 @@ pub fn build(
     default: Mode,
     locked: &HashMap<String, Mode>,
 ) -> Policy {
+    build_report(apps, modes, default, locked).0
+}
+
+/// [`build`], and the keys of the apps whose rule the kernel cannot hold: a
+/// program path longer than a rule's 96 bytes, and every program beyond the
+/// 32 the rules array has room for (the ones that block or ask keep their
+/// place first). The loader refuses a policy it cannot hold as a whole, which
+/// would also drop every other rule of the same push, so these are left out
+/// here and reported instead.
+pub fn build_report(
+    apps: &[AppSummary],
+    modes: &HashMap<String, Mode>,
+    default: Mode,
+    locked: &HashMap<String, Mode>,
+) -> (Policy, Vec<String>) {
+    use ibexwall_net_common::{EXE_RULE_PREFIX_LEN, EXE_RULES_MAX};
     let default_verdict = default.verdict();
     let mut rules = Vec::new();
+    let mut exe_rules: Vec<(KernelRule, String)> = Vec::new();
+    let mut skipped = Vec::new();
     for app in apps {
         let mode = locked
             .get(&app.key)
@@ -162,14 +180,35 @@ pub fn build(
         if mode.verdict() == default_verdict && rule.cgroup_contains.is_none() {
             continue;
         }
-        rules.push(rule);
+        match &rule.exe_exact {
+            Some(path) if path.len() > EXE_RULE_PREFIX_LEN => skipped.push(app.key.clone()),
+            Some(_) => exe_rules.push((rule, app.key.clone())),
+            None => rules.push(rule),
+        }
     }
-    Policy {
-        rules,
-        default: default_verdict.to_string(),
-        ask_timeout_secs: DEFAULT_ASK_TIMEOUT_SECS,
-        ask_fallback: "allow".into(),
+    // Block and ask before allow: when the array is full, the rules that
+    // protect something are the ones kept.
+    exe_rules.sort_by_key(|(rule, _)| match rule.verdict.as_str() {
+        "block" => 0,
+        "ask" => 1,
+        _ => 2,
+    });
+    for (index, (rule, key)) in exe_rules.into_iter().enumerate() {
+        if index < EXE_RULES_MAX {
+            rules.push(rule);
+        } else {
+            skipped.push(key);
+        }
     }
+    (
+        Policy {
+            rules,
+            default: default_verdict.to_string(),
+            ask_timeout_secs: DEFAULT_ASK_TIMEOUT_SECS,
+            ask_fallback: "allow".into(),
+        },
+        skipped,
+    )
 }
 
 pub fn set_mode(conn: &Connection, app_key: &str, mode: Mode, now: i64) -> Result<(), Error> {
@@ -473,5 +512,29 @@ mod tests {
                 ("example.com".to_string(), 443, Mode::Block),
             ]
         );
+    }
+
+    #[test]
+    fn rules_the_kernel_cannot_hold_are_left_out_and_reported() {
+        use ibexwall_net_common::{EXE_RULE_PREFIX_LEN, EXE_RULES_MAX};
+        let long = format!("/{}", "a".repeat(EXE_RULE_PREFIX_LEN));
+        let mut apps = vec![app("cli:long", AppKind::Cli, "", Some(&long))];
+        let mut modes = HashMap::from([("cli:long".to_string(), Mode::Block)]);
+        for n in 0..EXE_RULES_MAX + 2 {
+            let key = format!("cli:/usr/bin/p{n}");
+            apps.push(app(&key, AppKind::Cli, "", Some(&format!("/usr/bin/p{n}"))));
+            // The last two block, so they must be the ones kept.
+            let mode = if n >= EXE_RULES_MAX {
+                Mode::Block
+            } else {
+                Mode::Ask
+            };
+            modes.insert(key, mode);
+        }
+        let (policy, skipped) = build_report(&apps, &modes, Mode::Monitor, &HashMap::new());
+        assert_eq!(policy.rules.len(), EXE_RULES_MAX);
+        assert!(skipped.contains(&"cli:long".to_string()));
+        assert_eq!(skipped.len(), 3);
+        assert!(policy.rules.iter().filter(|r| r.verdict == "block").count() >= 2);
     }
 }

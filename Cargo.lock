@@ -2220,6 +2220,7 @@ name = "ibexwall-apps"
 version = "0.9.1"
 dependencies = [
  "ibexwall-identity",
+ "ibexwall-net-common",
  "rusqlite",
  "serde",
  "thiserror 2.0.21",

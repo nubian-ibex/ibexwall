@@ -194,12 +194,20 @@ impl Monitor {
             let modes = ibexwall_apps::policy::modes(conn)?;
             let default = ibexwall_apps::policy::default_mode(conn)?;
             let (timeout, fallback) = ibexwall_apps::policy::ask_settings(conn)?;
-            let mut policy = ibexwall_apps::policy::build(
+            let (mut policy, skipped) = ibexwall_apps::policy::build_report(
                 &apps,
                 &modes,
                 default,
                 &std::collections::HashMap::new(),
             );
+            if !skipped.is_empty() {
+                // The kernel cannot hold these rules; the rest still apply.
+                eprintln!(
+                    "ibexwall: {} program rule(s) not enforced (path too long or rule table full): {}",
+                    skipped.len(),
+                    skipped.join(", ")
+                );
+            }
             policy.ask_timeout_secs = timeout;
             policy.ask_fallback = fallback;
             Ok::<_, ibexwall_apps::store::Error>(policy)

@@ -1786,6 +1786,34 @@ async fn monitor_rolls_up_connections_correlates_domains_and_alerts() {
 
 /// Bytes the loader counted reach the program that owns the socket, show in
 /// the list and the chart, and are not invented for sockets nobody named.
+/// What an assistant may read is not what a person may export: the group that
+/// holds `read` can see the score, not the settings and the signed report.
+#[tokio::test]
+async fn reading_does_not_let_a_client_export() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let mut polkit = FakePolkit::new();
+    polkit.allow(current_uid(), ibexwall_proto::names::POLKIT_READ);
+    let (_core, mut client) = spawn_daemon(&sandbox, polkit).await;
+    client
+        .call("com.ibexwall.Core.ListApps", json!({}))
+        .await
+        .unwrap();
+    for method in ["ExportState", "ExportCompliance"] {
+        let err = client
+            .call(
+                &format!("com.ibexwall.Core.{method}"),
+                json!({ "profile": "baseline", "format": "json" }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.name, "com.ibexwall.Core.PermissionDenied", "{method}");
+    }
+}
+
 #[tokio::test]
 async fn bytes_per_socket_reach_the_program_that_owns_it() {
     if plugin_binary().is_none() {

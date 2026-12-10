@@ -1057,8 +1057,10 @@ fn polkit_action(method: &str, parameters: &Value) -> Option<&'static str> {
         | "ListAudit"
         | "ListComplianceProfiles"
         | "GetCompliance"
-        | "ExportCompliance"
         | "GetSystemSnapshots" => names::POLKIT_READ,
+        // The exports carry both configuration layers and the signed
+        // compliance report: the assistants group holds `read`, not this.
+        "ExportCompliance" | "ExportState" => names::POLKIT_EXPORT,
         "SetPluginEnabled" | "SetMonitorEnabled" | "SetSystemSnapshots" => {
             names::POLKIT_PLUGINS_MANAGE
         }
@@ -1076,7 +1078,7 @@ fn polkit_action(method: &str, parameters: &Value) -> Option<&'static str> {
                 names::POLKIT_READ
             }
         }
-        "CreateRestorePoint" | "ListRestorePoints" | "ExportState" => names::POLKIT_READ,
+        "CreateRestorePoint" | "ListRestorePoints" => names::POLKIT_READ,
         "ImportState" => names::POLKIT_PLUGINS_MANAGE,
         "SetAttestation" | "SetException" => names::POLKIT_POLICY_PROVIDER,
         _ => return None,

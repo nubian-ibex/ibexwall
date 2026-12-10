@@ -4,7 +4,7 @@
 //! `vuln.cves`: the security updates the distribution has published for the
 //! packages installed here. Distro sources first, and offline: the package
 //! manager answers from its own cache (`dnf5 --cacheonly updateinfo`,
-//! `apt-get -s upgrade` against the lists apt already has, `arch-audit`
+//! `apt-get -s full-upgrade` against the lists apt already has, `arch-audit`
 //! when installed), with a fixed argv, no shell and a time limit. Nothing
 //! is downloaded and nothing is sent anywhere, so there is no privacy
 //! notice to give: the OSV lookup the spec allows for other ecosystems is
@@ -157,7 +157,7 @@ pub fn parse_dnf(text: &str) -> Vec<Update> {
         .collect()
 }
 
-/// `apt-get -s upgrade`: `Inst pkg [old] (new Origin:suite [arch])`; an
+/// `apt-get -s full-upgrade`: `Inst pkg [old] (new Origin:suite [arch])`; an
 /// update is security when its origin names a security pocket.
 pub fn parse_apt(text: &str) -> Vec<Update> {
     text.lines()
@@ -172,6 +172,24 @@ pub fn parse_apt(text: &str) -> Vec<Update> {
             })
         })
         .collect()
+}
+
+/// Whether apt's summary line says nothing is left to do: `0 upgraded, 0
+/// newly installed, 0 to remove and 0 not upgraded.` The old test looked for
+/// `0 upgraded,` alone, which is also in `0 upgraded, 0 newly installed, 0 to
+/// remove and 3 not upgraded.`: updates held back for a new dependency (a
+/// kernel metapackage) then read as a patched machine. A line without the
+/// "not upgraded" part (older apt) counts as nothing held back.
+pub fn apt_nothing_pending(text: &str) -> bool {
+    text.lines().any(|line| {
+        let Some(rest) = line.strip_prefix("0 upgraded, 0 newly installed, 0 to remove") else {
+            return false;
+        };
+        match rest.split_once(" and ") {
+            Some((_, held)) => held.trim_start().starts_with("0 not upgraded"),
+            None => true,
+        }
+    })
 }
 
 /// `arch-audit`: `Package NAME is affected by CVE-A, CVE-B. High risk!`.
@@ -306,16 +324,16 @@ pub fn evaluate(sandbox: &Sandbox, runner: &dyn Runner, detected_at: &str) -> Ch
                 "Dir::Cache::srcpkgcache=",
                 "-s",
                 "-q",
-                "upgrade",
+                // Not `upgrade`: it leaves out an update that needs a new
+                // dependency, which is exactly what a kernel update is.
+                "full-upgrade",
             ];
             let Some(out) = runner.run("/usr/bin/apt-get", &argv) else {
                 return empty(CheckOutcome::NotAssessed);
             };
             let updates = parse_apt(&out);
             total = updates.len();
-            clean_confirmed = out
-                .lines()
-                .any(|l| l.starts_with("0 upgraded") || l.contains("0 upgraded,"));
+            clean_confirmed = apt_nothing_pending(&out);
             for u in updates.iter().take(MAX_FINDINGS) {
                 make(
                     "update",
@@ -461,6 +479,23 @@ mod tests {
     }
 
     #[test]
+    fn held_back_updates_are_not_a_patched_machine() {
+        assert!(apt_nothing_pending(
+            "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n"
+        ));
+        assert!(apt_nothing_pending(
+            "0 upgraded, 0 newly installed, 0 to remove.\n"
+        ));
+        assert!(!apt_nothing_pending(
+            "0 upgraded, 0 newly installed, 0 to remove and 3 not upgraded.\n"
+        ));
+        assert!(!apt_nothing_pending(
+            "2 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n"
+        ));
+        assert!(!apt_nothing_pending("something else\n"));
+    }
+
+    #[test]
     fn arch_audit_lines_name_the_cves() {
         let text = "Package openssl is affected by CVE-2026-0001, CVE-2026-0002. High risk!\nPackage zlib is affected by CVE-2026-9. Low risk!\nsomething else\n";
         let affected = parse_arch_audit(text);
@@ -539,7 +574,9 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             *runner.0.lock().unwrap(),
-            ["/usr/bin/apt-get -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -s -q upgrade"]
+            [
+                "/usr/bin/apt-get -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -s -q full-upgrade"
+            ]
         );
     }
 }

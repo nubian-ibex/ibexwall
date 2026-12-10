@@ -26,7 +26,7 @@ de = "Verschlüsselt DNS-Abfragen, blockiert Tracker und Malware-Domains und hin
 [privileges]
 write_paths = [
   "/etc/ibexwall/dns",
-  "/etc/systemd/resolved.conf", "/etc/systemd/resolved.conf.d", "/usr/sbin", "/usr/bin",
+  "/etc/systemd/resolved.conf", "/etc/systemd/resolved.conf.d",
   "/etc/NetworkManager/conf.d",
   "/etc/firefox/policies",
   "/etc/opt/chrome/policies/managed",

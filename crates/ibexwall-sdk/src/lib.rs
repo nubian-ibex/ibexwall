@@ -207,9 +207,29 @@ impl Sandbox {
     }
 
     /// File contents; `None` when missing or unreadable ("cannot tell",
-    /// never a pass).
+    /// never a pass). Symlinks are followed (`/etc/os-release` is one), but
+    /// only to a regular file of at most [`MAX_READ_BYTES`]: some of what is
+    /// read lives in a home directory, where a link to `/dev/zero` or a FIFO
+    /// would block the plugin or exhaust its memory. The open never waits.
     pub fn read(&self, path: &str) -> Option<String> {
-        std::fs::read_to_string(self.path(path)).ok()
+        use std::io::Read as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)
+            .open(self.path(path))
+            .ok()?;
+        // /proc files report a size of 0, so the size is not trusted: the
+        // read itself is capped.
+        if !file.metadata().ok()?.is_file() {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > MAX_READ_BYTES {
+            return None;
+        }
+        String::from_utf8(bytes).ok()
     }
 
     /// Raw file contents (EFI variables are binary). Only a regular file of
@@ -458,6 +478,33 @@ mod tests {
         assert_eq!(sandbox.read_bytes("/h/ok"), Some(b"x".to_vec()));
         for bad in ["/h/big", "/h/zero", "/h/link", "/h/fifo", "/h/none"] {
             assert_eq!(sandbox.read_bytes(bad), None, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn read_follows_a_link_to_a_file_but_not_to_a_device_or_a_fifo() {
+        let root = std::env::temp_dir().join(format!("ibx-rd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("h")).unwrap();
+        std::fs::write(root.join("h/ok"), "text").unwrap();
+        std::fs::write(root.join("h/big"), vec![b'a'; MAX_READ_BYTES as usize + 1]).unwrap();
+        std::fs::write(root.join("h/binary"), [0xff, 0xfe]).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", root.join("h/zero")).unwrap();
+        std::os::unix::fs::symlink("ok", root.join("h/link")).unwrap();
+        let fifo = root.join("h/fifo");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let sandbox = Sandbox::at(&root);
+        // os-release is a link on most distributions: it must still read.
+        assert_eq!(sandbox.read("/h/link").as_deref(), Some("text"));
+        for bad in ["/h/big", "/h/zero", "/h/fifo", "/h/binary", "/h/none"] {
+            assert_eq!(sandbox.read(bad), None, "{bad}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }

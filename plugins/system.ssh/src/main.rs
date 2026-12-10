@@ -362,6 +362,19 @@ fn evaluate_settings(
 /// and the one Arch ships by default (systemd's userdb bridge) serves
 /// nothing for ordinary accounts. Where neither the files nor the plugin
 /// can answer, the person who checked says so with confirm_keys.
+/// A line of `authorized_keys` that holds a key: a key type, perhaps after
+/// options. Any other non-empty file (a link to `/etc/hostname`) is not one,
+/// and counting it would let passwords be turned off with no way in.
+fn looks_like_a_key(line: &str) -> bool {
+    let line = line.trim();
+    !line.starts_with('#')
+        && line.split_whitespace().any(|word| {
+            ["ssh-", "ecdsa-", "sk-ssh-", "sk-ecdsa-"]
+                .iter()
+                .any(|kind| word.starts_with(kind))
+        })
+}
+
 fn has_authorized_key(sandbox: &Sandbox, settings: &BTreeMap<String, String>) -> bool {
     let files = value(
         settings,
@@ -398,11 +411,9 @@ fn has_authorized_key(sandbox: &Sandbox, settings: &BTreeMap<String, String>) ->
             } else {
                 format!("{home}/{expanded}")
             };
-            sandbox.read(&path).is_some_and(|text| {
-                text.lines()
-                    .map(str::trim)
-                    .any(|l| !l.is_empty() && !l.starts_with('#'))
-            })
+            sandbox
+                .read(&path)
+                .is_some_and(|text| text.lines().any(looks_like_a_key))
         })
     })
 }
@@ -884,5 +895,17 @@ mod tests {
         )]);
         assert!(!has_authorized_key(&sandbox, &settings));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_a_line_with_a_key_type_is_a_key() {
+        assert!(looks_like_a_key("ssh-ed25519 AAAAC3Nz user@host"));
+        assert!(looks_like_a_key(
+            "command=\"/bin/true\",no-pty ecdsa-sha2-nistp256 AAAA x"
+        ));
+        assert!(looks_like_a_key("sk-ssh-ed25519@openssh.com AAAA x"));
+        assert!(!looks_like_a_key("# ssh-ed25519 AAAA commented out"));
+        assert!(!looks_like_a_key("myhostname"));
+        assert!(!looks_like_a_key(""));
     }
 }

@@ -1,7 +1,17 @@
 <script lang="ts">
   import { app } from '../lib/app.svelte';
-  import { i18n, t } from '../lib/i18n.svelte';
+  import { has, i18n, t } from '../lib/i18n.svelte';
   import { cardsFrom } from '../lib/protections';
+  import {
+    NO_FILTER,
+    bySeverity,
+    explaining,
+    filterFindings,
+    pluginsOf,
+    problems,
+    severitiesOf,
+    type FindingFilter,
+  } from '../lib/findings';
   import { topRecommendation } from '../lib/status';
   import { relativeTime } from '../lib/time';
   import type { CheckResult } from '../gen/contracts';
@@ -24,7 +34,18 @@
   const findings = $derived(app.findings.status === 'ready' ? app.findings.data : []);
   /** Groups whose every check passes fold away, so the screen shows what
    * needs attention. */
-  const cards = $derived(cardsFrom(results));
+  const cards = $derived(cardsFrom(results, true));
+  // What is wrong, most serious first. Notes (what a plugin detected) are
+  // information and are not counted or listed here.
+  const open = $derived(bySeverity(problems(findings)));
+  let filter = $state<FindingFilter>({ ...NO_FILTER });
+  const shown = $derived(filterFindings(open, filter));
+
+  /** The check's own name, or its id when no language has one: never a bare key. */
+  function checkName(id: string): string {
+    const key = `${id.replace(/[._]/g, '-')}-name`;
+    return has(key) ? t(key) : id;
+  }
   const openCards = $derived(cards.filter((c) => c.checks.some((k) => k.outcome !== 'pass')));
   const okCards = $derived(cards.filter((c) => c.checks.every((k) => k.outcome === 'pass')));
 </script>
@@ -86,10 +107,19 @@
         <h3 id="group-{card.id}">{t(`card-${card.id}`)}</h3>
         <ul>
           {#each card.checks as check (check.id)}
-            {@const key = check.id.replace(/[._]/g, '-')}
             <li>
-              <span>{t(`${key}-name`)}</span>
+              <span>{checkName(check.id)}</span>
               <span class="mono">{t(`outcome-${check.outcome.replace(/_/g, '-')}`)}</span>
+              {#if check.outcome === 'fail'}
+                {#each explaining(check.id, findings).slice(0, 3) as why (why.id)}
+                  <p class="why">
+                    <strong>{t(why.title_key, why.args)}</strong>
+                    {t(why.summary_key, why.args)}
+                  </p>
+                {:else}
+                  <p class="why">{t('posture-check-no-detail')}</p>
+                {/each}
+              {/if}
             </li>
           {/each}
         </ul>
@@ -106,9 +136,8 @@
             <h3 id="ok-{card.id}">{t(`card-${card.id}`)}</h3>
             <ul>
               {#each card.checks as check (check.id)}
-                {@const key = check.id.replace(/[._]/g, '-')}
                 <li>
-                  <span>{t(`${key}-name`)}</span>
+                  <span>{checkName(check.id)}</span>
                   <span class="mono">{t(`outcome-${check.outcome.replace(/_/g, '-')}`)}</span>
                 </li>
               {/each}
@@ -119,12 +148,35 @@
     </details>
   {/if}
 
-  <h2 class="section">{t('posture-open-findings', { count: findings.length })}</h2>
-  {#if findings.length === 0}
+  <h2 class="section">{t('posture-open-findings', { count: open.length })}</h2>
+  {#if app.findings.status === 'error'}
+    <StateMessage kind="error" onretry={() => app.refresh()} />
+  {:else if open.length === 0}
     <StateMessage kind="empty" />
   {:else}
+    <div class="filters">
+      <label>
+        <span>{t('posture-filter-severity')}</span>
+        <select bind:value={filter.severity}>
+          <option value="all">{t('posture-filter-all')}</option>
+          {#each severitiesOf(open) as severity (severity)}
+            <option value={severity}>{t(`severity-${severity}`)}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        <span>{t('posture-filter-plugin')}</span>
+        <select bind:value={filter.plugin}>
+          <option value="all">{t('posture-filter-all')}</option>
+          {#each pluginsOf(open) as plugin (plugin)}
+            <option value={plugin}>{plugin}</option>
+          {/each}
+        </select>
+      </label>
+      <span class="muted" role="status">{t('posture-filter-count', { count: shown.length })}</span>
+    </div>
     <div class="findings">
-      {#each findings as finding (finding.id)}
+      {#each shown as finding (finding.id)}
         <FindingRow {finding} />
       {/each}
     </div>
@@ -140,6 +192,33 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .why {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .filters label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: 13px;
+  }
+  .filters select {
+    min-height: var(--target);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
   }
   .recommendation {
     display: grid;
@@ -221,6 +300,7 @@
   }
   li {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--space-3);
   }

@@ -122,6 +122,36 @@ async fn get_app_traffic(app: String, hours: i64) -> Result<Value, Value> {
 }
 
 #[tauri::command]
+async fn set_attestation(
+    control_id: String,
+    owner: String,
+    statement: String,
+    expires_at: Option<i64>,
+) -> Result<Value, Value> {
+    core(
+        "SetAttestation",
+        json!({ "control_id": control_id, "owner": owner, "statement": statement, "expires_at": expires_at }),
+    )
+    .await
+    .map_err(|e| err_text(&e))
+}
+
+#[tauri::command]
+async fn set_exception(
+    control_id: String,
+    owner: String,
+    justification: String,
+    expires_at: i64,
+) -> Result<Value, Value> {
+    core(
+        "SetException",
+        json!({ "control_id": control_id, "owner": owner, "justification": justification, "expires_at": expires_at }),
+    )
+    .await
+    .map_err(|e| err_text(&e))
+}
+
+#[tauri::command]
 async fn set_app_mode(app: String, mode: String) -> Result<Value, Value> {
     core("SetAppMode", json!({ "app": app, "mode": mode }))
         .await
@@ -431,6 +461,8 @@ pub fn run() {
             get_firewall,
             get_app_destinations,
             get_app_traffic,
+            set_attestation,
+            set_exception,
             set_app_mode,
             set_default_mode,
             list_prompts,

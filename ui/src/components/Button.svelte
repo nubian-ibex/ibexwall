@@ -5,18 +5,31 @@
     variant = 'secondary',
     disabled = false,
     busy = false,
+    type = 'button',
+    pressed,
     onclick,
     children,
   }: {
     variant?: 'primary' | 'secondary' | 'link';
     disabled?: boolean;
     busy?: boolean;
+    /** `submit` for the button of a form. */
+    type?: 'button' | 'submit';
+    /** For a button that switches something on and off. */
+    pressed?: boolean;
     onclick?: () => void;
     children: Snippet;
   } = $props();
 </script>
 
-<button class={variant} type="button" disabled={disabled || busy} aria-busy={busy} {onclick}>
+<button
+  class={variant}
+  {type}
+  disabled={disabled || busy}
+  aria-busy={busy}
+  aria-pressed={pressed}
+  {onclick}
+>
   {@render children()}
 </button>
 

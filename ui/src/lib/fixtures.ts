@@ -95,6 +95,19 @@ const FINDINGS: Finding[] = [
   finding('posture.firewall', 'system.posture', 'high', 'posture-firewall'),
   finding('posture.sudo_nopasswd', 'system.posture', 'medium', 'posture-sudo-nopasswd'),
   finding('posture.lockdown', 'system.posture', 'low', 'posture-lockdown'),
+  {
+    // A finding whose plugin offers the fix as a click (ADR-0054).
+    ...finding('sysctl.kernel.kptr_restrict', 'system.sysctl', 'low', 'sysctl-off', {
+      key: 'kernel.kptr_restrict',
+      current: '1',
+      want: '2',
+    }),
+    remediation: {
+      plan_template: 'sysctl.harden',
+      patch: { preset: 'recommended' },
+      may_affect_keys: [],
+    },
+  },
   finding('ports.tcp.22', 'system.ports', 'medium', 'ports-exposed', {
     port: '22',
     proto: 'TCP',
@@ -427,6 +440,8 @@ const PROPOSALS = (): Proposal[] => [
 ];
 
 export class FixtureTransport implements Transport {
+  /** What a person answered for a control, to re-evaluate the report. */
+  answers = new Map<string, 'attested' | 'excepted'>();
   private plans = 0;
   /** Modes chosen during this session, by app key. */
   private readonly modes = new Map<string, string>();
@@ -512,16 +527,28 @@ export class FixtureTransport implements Transport {
             control_id: 'baseline.disk-encryption',
             title: 'The disk and swap are encrypted',
             status: 'compliant',
+            checks: [r('posture.disk_encryption', 'high', 'pass')],
           },
           {
             control_id: 'baseline.secure-boot',
             title: 'Secure Boot and kernel lockdown are active',
             status: 'non_compliant',
+            checks: [
+              r('posture.secure_boot', 'medium', 'pass'),
+              r('posture.lockdown', 'low', 'fail'),
+            ],
+          },
+          {
+            control_id: 'baseline.kernel',
+            title: 'The kernel hides its addresses',
+            status: 'non_compliant',
+            checks: [r('sysctl.hardening', 'medium', 'fail')],
           },
           {
             control_id: 'baseline.audit',
             title: 'Audit and logs are collected',
             status: 'not_assessed',
+            checks: [r('audit.logs', 'medium', 'not_assessed')],
           },
           {
             control_id: 'baseline.backups',
@@ -532,7 +559,25 @@ export class FixtureTransport implements Transport {
           { control_id: 'baseline.av', title: 'An antivirus is active', status: 'not_applicable' },
         ],
       };
+      // What the person answered counts, as the daemon would evaluate it.
+      for (const control of report.controls) {
+        const answer = this.answers.get(control.control_id);
+        if (answer === 'attested') control.status = 'compliant';
+        if (answer === 'excepted') control.status = 'excepted';
+      }
       return report;
+    });
+  }
+
+  setAttestation(answer: { control_id: string }) {
+    return this.gate(() => {
+      this.answers.set(answer.control_id, 'attested');
+    });
+  }
+
+  setException(answer: { control_id: string }) {
+    return this.gate(() => {
+      this.answers.set(answer.control_id, 'excepted');
     });
   }
 

@@ -163,6 +163,20 @@ export interface Transport {
   listCompliance(): Promise<ComplianceProfileSummary[]>;
   /** One profile's controls and their states. */
   getCompliance(profile: string): Promise<ComplianceReport>;
+  /** A person's answer for a control no check can measure. Needs authentication. */
+  setAttestation(answer: {
+    control_id: string;
+    owner: string;
+    statement: string;
+    expires_at: number | null;
+  }): Promise<void>;
+  /** A reasoned, expiring exception for a control that is not met. Needs authentication. */
+  setException(answer: {
+    control_id: string;
+    owner: string;
+    justification: string;
+    expires_at: number;
+  }): Promise<void>;
   /** Managed-mode: the effective config, locks and their sources. */
   getEffective(): Promise<{
     config: Record<string, unknown>;

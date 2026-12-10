@@ -60,6 +60,7 @@ card-confinement = Limites des programmes
 card-accounts = Accès administrateur
 card-ports = Exposition réseau
 card-updates = Mises à jour et micrologiciels
+card-other = Autres vérifications
 card-state-ok = En ordre
 card-state-attention = Attention
 card-state-unknown = Non évalué
@@ -175,6 +176,15 @@ posture-recommendation = Recommandation
 posture-checks = Vérifications
 posture-ok-summary = Déjà protégé ({ $count })
 posture-open-findings = Constats ouverts ({ $count })
+posture-filter-severity = Gravité
+posture-filter-plugin = Domaine
+posture-filter-all = Toutes
+posture-filter-count = { $count ->
+    [one] 1 affiché
+   *[other] { $count } affichés
+}
+posture-check-no-detail = Aucune explication enregistrée pour cette vérification pour l'instant.
+finding-fix-none = Pas de correction en un clic pour celui-ci : l'explication ci-dessus dit quoi changer.
 
 history-title = Historique
 history-rp-title = Points de restauration
@@ -588,6 +598,22 @@ compliance-empty = Aucun profil de conformité n'est installé.
 compliance-controls = { $count } contrôles
 compliance-evaluated = Évalué { $when }
 compliance-doc = Où c'est expliqué
+compliance-reevaluate = Réévaluer
+compliance-apply-missing = Appliquer ce qui manque ({ $count })
+compliance-apply-note = Ouvre une seule revue avec toutes les corrections que ces contrôles proposent. Rien ne change avant que vous l'appliquiez ; les contrôles sans correction en un clic restent listés, à faire à la main.
+compliance-attest = Je confirme que cela est vrai
+compliance-except = Enregistrer une exception
+compliance-attest-help = Indiquez qui répond de ce contrôle et ce qui est vrai. Cela est conservé avec le rapport et y figure.
+compliance-except-help = Indiquez qui accepte le risque et pourquoi. Elle se termine à la date choisie et le contrôle compte comme exception, jamais comme conforme.
+compliance-owner = Qui en répond
+compliance-attest-text = Ce qui est vrai
+compliance-except-text = Pourquoi c'est accepté
+compliance-expiry-required = Se termine le (obligatoire)
+compliance-expiry-optional = Se termine le (facultatif)
+compliance-save = Enregistrer
+compliance-answer-invalid = Renseignez qui, le texte et une date qui n'est pas passée.
+compliance-answer-expiry = Une exception demande une date de fin.
+compliance-needs-answer = Une personne doit répondre à celui-ci : aucune vérification ne le mesure.
 compliance-complete = { $percent }% des contrôles sont en ordre
 compliance-status-compliant = Conforme
 compliance-status-non-compliant = Non conforme

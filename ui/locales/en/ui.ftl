@@ -60,6 +60,7 @@ card-confinement = Program limits
 card-accounts = Administrator access
 card-ports = Network exposure
 card-updates = Updates and firmware
+card-other = Other checks
 card-state-ok = In order
 card-state-attention = Attention
 card-state-unknown = Not assessed
@@ -175,6 +176,15 @@ posture-recommendation = Recommendation
 posture-checks = Checks
 posture-ok-summary = Already protected ({ $count })
 posture-open-findings = Open findings ({ $count })
+posture-filter-severity = Severity
+posture-filter-plugin = Area
+posture-filter-all = All
+posture-filter-count = { $count ->
+    [one] 1 shown
+   *[other] { $count } shown
+}
+posture-check-no-detail = No explanation recorded for this check yet.
+finding-fix-none = No one-click fix for this one: the explanation above says what to change.
 
 history-title = History
 history-rp-title = Restore points
@@ -588,6 +598,22 @@ compliance-empty = No compliance profiles are installed.
 compliance-controls = { $count } controls
 compliance-evaluated = Evaluated { $when }
 compliance-doc = How it is explained
+compliance-reevaluate = Re-evaluate
+compliance-apply-missing = Apply what is missing ({ $count })
+compliance-apply-note = Opens one review with every fix these controls offer. Nothing changes until you apply it there; controls with no one-click fix stay listed to do by hand.
+compliance-attest = I confirm this holds
+compliance-except = Record an exception
+compliance-attest-help = Say who answers for this control and what holds. It is kept with the report and shown in it.
+compliance-except-help = Say who accepts the risk and why. It ends on the date you choose and the control counts as excepted, never as compliant.
+compliance-owner = Who answers for it
+compliance-attest-text = What holds
+compliance-except-text = Why it is accepted
+compliance-expiry-required = Ends on (required)
+compliance-expiry-optional = Ends on (optional)
+compliance-save = Save
+compliance-answer-invalid = Fill in who, the text, and a date that has not passed.
+compliance-answer-expiry = An exception needs an end date.
+compliance-needs-answer = A person must answer this one: no check measures it.
 compliance-complete = { $percent }% of the controls hold
 compliance-status-compliant = Compliant
 compliance-status-non-compliant = Non-compliant

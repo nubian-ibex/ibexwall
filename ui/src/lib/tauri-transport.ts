@@ -162,6 +162,24 @@ export class TauriTransport implements Transport {
     return unwrapped<ComplianceReport>('get_compliance', 'report', { profile });
   }
 
+  async setAttestation(answer: {
+    control_id: string;
+    owner: string;
+    statement: string;
+    expires_at: number | null;
+  }): Promise<void> {
+    await invoke('set_attestation', { ...answer });
+  }
+
+  async setException(answer: {
+    control_id: string;
+    owner: string;
+    justification: string;
+    expires_at: number;
+  }): Promise<void> {
+    await invoke('set_exception', { ...answer });
+  }
+
   getEffective() {
     return invoke<{
       config: Record<string, unknown>;

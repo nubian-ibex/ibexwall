@@ -60,6 +60,7 @@ card-confinement = Limites dos programas
 card-accounts = Acesso de administrador
 card-ports = Exposição na rede
 card-updates = Atualizações e firmware
+card-other = Outras verificações
 card-state-ok = Em dia
 card-state-attention = Atenção
 card-state-unknown = Não avaliado
@@ -175,6 +176,15 @@ posture-recommendation = Recomendação
 posture-checks = Verificações
 posture-ok-summary = Já protegido ({ $count })
 posture-open-findings = Achados abertos ({ $count })
+posture-filter-severity = Gravidade
+posture-filter-plugin = Área
+posture-filter-all = Todas
+posture-filter-count = { $count ->
+    [one] 1 exibido
+   *[other] { $count } exibidos
+}
+posture-check-no-detail = Ainda não há explicação registrada para esta verificação.
+finding-fix-none = Sem correção de um clique para este: a explicação acima diz o que mudar.
 
 history-title = Histórico
 history-rp-title = Pontos de restauração
@@ -588,6 +598,22 @@ compliance-empty = Nenhum perfil de conformidade está instalado.
 compliance-controls = { $count } controles
 compliance-evaluated = Avaliado { $when }
 compliance-doc = Onde é explicado
+compliance-reevaluate = Reavaliar
+compliance-apply-missing = Aplicar o que falta ({ $count })
+compliance-apply-note = Abre uma revisão com todas as correções que estes controles oferecem. Nada muda até você aplicar; controles sem correção de um clique continuam listados para fazer à mão.
+compliance-attest = Confirmo que isto vale
+compliance-except = Registrar uma exceção
+compliance-attest-help = Diga quem responde por este controle e o que vale. Fica guardado com o relatório e aparece nele.
+compliance-except-help = Diga quem aceita o risco e por quê. Termina na data escolhida, e o controle conta como exceção, nunca como conforme.
+compliance-owner = Quem responde
+compliance-attest-text = O que vale
+compliance-except-text = Por que é aceito
+compliance-expiry-required = Termina em (obrigatório)
+compliance-expiry-optional = Termina em (opcional)
+compliance-save = Salvar
+compliance-answer-invalid = Preencha quem, o texto e uma data que ainda não passou.
+compliance-answer-expiry = Uma exceção precisa de data de término.
+compliance-needs-answer = Uma pessoa precisa responder este: nenhuma verificação o mede.
 compliance-complete = { $percent }% dos controles estão em ordem
 compliance-status-compliant = Conforme
 compliance-status-non-compliant = Não conforme

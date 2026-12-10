@@ -335,6 +335,16 @@ export interface Remediation {
    */
   may_affect_keys?: string[];
   /**
+   * The configuration the finding's plugin is planned with to fix it
+   * (ADR-0054). Set only when planning with exactly this is the whole fix
+   * and safe to offer; a fix that needs a choice by the person leaves it
+   * unset, and the screen sends them to the plugin's own screen. The
+   * change still goes through the review panel.
+   */
+  patch?: {
+    [k: string]: unknown;
+  };
+  /**
    * Plan template id the core can render into a previewable plan.
    */
   plan_template?: string | null;

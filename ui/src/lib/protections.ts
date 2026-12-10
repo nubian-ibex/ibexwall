@@ -2,7 +2,7 @@ import type { CheckResult } from '../gen/contracts';
 
 /** Overview cards group related checks under one plain-language heading. */
 export type CardId =
-  'boot' | 'disk' | 'firewall' | 'confinement' | 'accounts' | 'ports' | 'updates';
+  'boot' | 'disk' | 'firewall' | 'confinement' | 'accounts' | 'ports' | 'updates' | 'other';
 
 export type CardState = 'ok' | 'attention' | 'unknown';
 
@@ -31,7 +31,9 @@ const GROUPS: { id: CardId; icon: string; ids: string[] }[] = [
   {
     id: 'updates',
     icon: 'refresh-cw',
-    ids: ['posture.updates_pending', 'posture.updates_automatic', 'posture.firmware_hsi'],
+    // What the update and firmware plugins really report. The posture
+    // plugin's three placeholders were always "not assessed".
+    ids: ['vuln.cves', 'updates.automatic', 'updates.signatures', 'firmware.fwupd'],
   },
 ];
 
@@ -41,14 +43,32 @@ export function cardState(checks: CheckResult[]): CardState {
   return 'unknown';
 }
 
-/** Cards only appear when at least one of their checks reported. */
-export function cardsFrom(results: CheckResult[]): Card[] {
+/**
+ * Cards only appear when at least one of their checks reported. With
+ * `withOther`, the checks that belong to no card (ssh, sysctl, audit...) go
+ * to a last one, so a score that falls is never caused by something that is
+ * not on the screen.
+ */
+export function cardsFrom(results: CheckResult[], withOther = false): Card[] {
   const byId = new Map(results.map((r) => [r.id, r]));
-  return GROUPS.flatMap(({ id, icon, ids }) => {
+  const cards = GROUPS.flatMap(({ id, icon, ids }) => {
     const checks = ids.flatMap((checkId) => {
       const result = byId.get(checkId);
       return result ? [result] : [];
     });
     return checks.length === 0 ? [] : [{ id, icon, state: cardState(checks), checks }];
   });
+  if (withOther) {
+    const grouped = new Set(GROUPS.flatMap((group) => group.ids));
+    const rest = results.filter((r) => !grouped.has(r.id));
+    if (rest.length > 0) {
+      cards.push({
+        id: 'other',
+        icon: 'circle-question-mark',
+        state: cardState(rest),
+        checks: rest,
+      });
+    }
+  }
+  return cards;
 }

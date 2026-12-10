@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-exception"
+description = "Enables the set_exception command without any pre-configured scope."
+commands.allow = ["set_exception"]
+
+[[permission]]
+identifier = "deny-set-exception"
+description = "Denies the set_exception command without any pre-configured scope."
+commands.deny = ["set_exception"]

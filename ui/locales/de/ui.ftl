@@ -60,6 +60,7 @@ card-confinement = Programmgrenzen
 card-accounts = Administratorzugriff
 card-ports = Netzwerkfreigabe
 card-updates = Updates und Firmware
+card-other = Weitere Prüfungen
 card-state-ok = In Ordnung
 card-state-attention = Achtung
 card-state-unknown = Nicht bewertet
@@ -175,6 +176,15 @@ posture-recommendation = Empfehlung
 posture-checks = Prüfungen
 posture-ok-summary = Bereits geschützt ({ $count })
 posture-open-findings = Offene Befunde ({ $count })
+posture-filter-severity = Schweregrad
+posture-filter-plugin = Bereich
+posture-filter-all = Alle
+posture-filter-count = { $count ->
+    [one] 1 angezeigt
+   *[other] { $count } angezeigt
+}
+posture-check-no-detail = Für diese Prüfung ist noch keine Erklärung gespeichert.
+finding-fix-none = Keine Ein-Klick-Korrektur dafür: Die Erklärung oben sagt, was zu ändern ist.
 
 history-title = Verlauf
 history-rp-title = Wiederherstellungspunkte
@@ -588,6 +598,22 @@ compliance-empty = Keine Konformitätsprofile installiert.
 compliance-controls = { $count } Kontrollen
 compliance-evaluated = Bewertet { $when }
 compliance-doc = Wo es erklärt wird
+compliance-reevaluate = Neu bewerten
+compliance-apply-missing = Fehlendes anwenden ({ $count })
+compliance-apply-note = Öffnet eine Prüfung mit allen Korrekturen, die diese Kontrollen anbieten. Nichts ändert sich, bevor Sie sie anwenden; Kontrollen ohne Ein-Klick-Korrektur bleiben zum Selbermachen aufgelistet.
+compliance-attest = Ich bestätige, dass dies gilt
+compliance-except = Ausnahme erfassen
+compliance-attest-help = Sagen Sie, wer für diese Kontrolle einsteht und was gilt. Es wird mit dem Bericht gespeichert und darin gezeigt.
+compliance-except-help = Sagen Sie, wer das Risiko trägt und warum. Sie endet am gewählten Tag, und die Kontrolle zählt als Ausnahme, nie als erfüllt.
+compliance-owner = Wer einsteht
+compliance-attest-text = Was gilt
+compliance-except-text = Warum es akzeptiert wird
+compliance-expiry-required = Endet am (Pflicht)
+compliance-expiry-optional = Endet am (optional)
+compliance-save = Speichern
+compliance-answer-invalid = Tragen Sie wer, den Text und ein noch nicht vergangenes Datum ein.
+compliance-answer-expiry = Eine Ausnahme braucht ein Enddatum.
+compliance-needs-answer = Eine Person muss dies beantworten: keine Prüfung misst es.
 compliance-complete = { $percent }% der Kontrollen sind in Ordnung
 compliance-status-compliant = Konform
 compliance-status-non-compliant = Nicht konform

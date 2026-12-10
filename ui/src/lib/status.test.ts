@@ -57,6 +57,21 @@ describe('protection cards', () => {
       ['firewall', 'ok'],
     ]);
   });
+  it('puts the checks that belong to no card in a last one, when asked', () => {
+    const results = [
+      c('posture.firewall', 'high', 'pass'),
+      c('ssh.hardening', 'medium', 'fail'),
+      c('updates.automatic', 'medium', 'pass'),
+    ];
+    expect(cardsFrom(results).map((card) => card.id)).toEqual(['firewall', 'updates']);
+    const withOther = cardsFrom(results, true);
+    expect(withOther.map((card) => [card.id, card.state])).toEqual([
+      ['firewall', 'ok'],
+      ['updates', 'ok'],
+      ['other', 'attention'],
+    ]);
+    expect(withOther[2]!.checks.map((check) => check.id)).toEqual(['ssh.hardening']);
+  });
   it('only shows cards that have results and never turns unknown into ok', () => {
     expect(cardsFrom([])).toEqual([]);
     expect(cardState([c('x', 'low', 'not_assessed'), c('y', 'low', 'not_applicable')])).toBe(

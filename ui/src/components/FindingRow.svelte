@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Finding } from '../gen/contracts';
   import { t } from '../lib/i18n.svelte';
+  import { fixOf } from '../lib/findings';
+  import ChangeFlow from './ChangeFlow.svelte';
   import SeverityBadge from './SeverityBadge.svelte';
 
   // Finding text comes from Fluent keys with named args. Untrusted args
   // (domains, ports, process names) are formatted as plain text by
   // Fluent; nothing here ever renders markup.
-  let { finding }: { finding: Finding } = $props();
+  let { finding, withFix = true }: { finding: Finding; withFix?: boolean } = $props();
+  const fix = $derived(fixOf(finding));
 </script>
 
 <article class="finding">
@@ -15,6 +18,13 @@
     <h4>{t(finding.title_key, finding.args)}</h4>
   </header>
   <p>{t(finding.summary_key, finding.args)}</p>
+  {#if withFix}
+    {#if fix}
+      <ChangeFlow plugin={fix.plugin} patch={fix.patch} />
+    {:else}
+      <p class="none">{t('finding-fix-none')}</p>
+    {/if}
+  {/if}
   <div class="meta">
     {#each finding.references as ref (`${ref.framework}:${ref.id}`)}
       <span class="mono">{ref.framework} · {ref.id}</span>
@@ -41,6 +51,11 @@
   }
   p {
     color: var(--text-2);
+  }
+  .none {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
   }
   .meta {
     display: flex;

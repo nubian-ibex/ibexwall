@@ -1846,13 +1846,29 @@ async fn bytes_per_socket_reach_the_program_that_owns_it() {
         .ingest_line(&core, r#"{"traffic":[[77,24,0]]}"#, now - 10)
         .unwrap();
 
+    // Bytes that came before their socket was named are kept, not dropped.
+    core.monitor
+        .ingest_line(&core, r#"{"traffic":[[55,300,0]]}"#, now - 8)
+        .unwrap();
+    let mut late: serde_json::Value = serde_json::from_str(&connection_line(
+        "93.184.216.34",
+        "cli",
+        "",
+        &"aa".repeat(32),
+    ))
+    .unwrap();
+    late["cookie"] = json!(55);
+    core.monitor
+        .ingest_line(&core, &late.to_string(), now - 5)
+        .unwrap();
+
     let listed = client
         .call("com.ibexwall.Core.ListApps", json!({}))
         .await
         .unwrap();
     let apps = listed["apps"].as_array().unwrap();
     assert_eq!(apps.len(), 1);
-    assert_eq!(apps[0]["sent_24h"], 1024);
+    assert_eq!(apps[0]["sent_24h"], 1324);
     assert_eq!(apps[0]["received_24h"], 200);
 
     let chart = client
@@ -1865,7 +1881,7 @@ async fn bytes_per_socket_reach_the_program_that_owns_it() {
     let points = chart["points"].as_array().unwrap();
     assert_eq!(points.len(), 96);
     let sent: u64 = points.iter().map(|p| p["sent"].as_u64().unwrap()).sum();
-    assert_eq!(sent, 1024);
+    assert_eq!(sent, 1324);
 
     for hours in [0, 2161] {
         let err = client

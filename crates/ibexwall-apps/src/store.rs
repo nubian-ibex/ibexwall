@@ -296,6 +296,31 @@ pub fn list_destinations(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Most programs kept. A program is keyed by the path it was started from,
+/// which any local process can vary at will, so without a cap one of them
+/// could grow the table (and its destinations and traffic) without end.
+pub const MAX_APPS: i64 = 2000;
+
+/// Keeps at most `max` programs: the idlest of the ones nobody chose a mode
+/// for go first, and only command-line and unknown programs (a service, a
+/// Flatpak or a container is few and named by the system). Returns how many
+/// were forgotten. Needs the policy tables, which hold the modes.
+pub fn cap(conn: &Connection, max: i64) -> Result<usize, Error> {
+    conn.execute("PRAGMA foreign_keys = ON", [])?;
+    let total: i64 = conn.query_row("SELECT COUNT(*) FROM apps", [], |row| row.get(0))?;
+    if total <= max {
+        return Ok(0);
+    }
+    Ok(conn.execute(
+        "DELETE FROM apps WHERE key IN (
+             SELECT key FROM apps
+             WHERE kind IN ('cli', 'unknown')
+               AND key NOT IN (SELECT app_key FROM app_modes)
+             ORDER BY last_seen ASC, rowid ASC LIMIT ?1)",
+        params![total - max],
+    )?)
+}
+
 /// Retention: forgets apps (and their destinations) idle since `before`.
 pub fn prune(conn: &Connection, before: i64) -> Result<usize, Error> {
     // Destinations go through ON DELETE CASCADE, which needs the pragma.
@@ -478,6 +503,35 @@ mod tests {
         o.exe_path = Some("/tmp/'; DROP TABLE apps;--".into());
         record(&conn, &o).unwrap();
         assert_eq!(list_apps(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_idlest_unchosen_programs_go_first_and_a_chosen_one_stays() {
+        let conn = db();
+        conn.execute_batch(crate::policy::POLICY_SCHEMA).unwrap();
+        let cli = |path: &str, now: i64| Observation {
+            identity: Identity {
+                kind: AppKind::Cli,
+                id: String::new(),
+            },
+            exe_path: Some(path.into()),
+            ..observation(now)
+        };
+        for (n, path) in ["/a", "/b", "/c", "/d"].iter().enumerate() {
+            record(&conn, &cli(path, 100 + n as i64)).unwrap();
+        }
+        // A service is never a candidate, and a mode keeps its program.
+        record(&conn, &observation(1)).unwrap();
+        crate::policy::set_mode(&conn, "cli:/a", crate::policy::Mode::Block, 5).unwrap();
+        assert_eq!(cap(&conn, 10).unwrap(), 0);
+        assert_eq!(cap(&conn, 3).unwrap(), 2);
+        let mut kept: Vec<String> = list_apps(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|a| a.key)
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["cli:/a", "cli:/d", "flatpak:org.mozilla.firefox"]);
     }
 
     #[test]

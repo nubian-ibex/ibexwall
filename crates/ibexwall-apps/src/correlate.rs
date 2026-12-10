@@ -36,6 +36,7 @@ impl Correlator {
     /// Remembers that `ip` was answered for `domain` with `ttl` seconds,
     /// at unix time `now`. A newer answer replaces an older one.
     pub fn learn(&mut self, ip: IpAddr, domain: &str, ttl: u32, now: u64) {
+        let ip = ip.to_canonical();
         let Some(domain) = normalize_domain(domain) else {
             return;
         };
@@ -52,7 +53,9 @@ impl Correlator {
 
     /// The domain `ip` was last answered for, while still believable.
     pub fn lookup(&self, ip: IpAddr, now: u64) -> Option<&str> {
-        match self.map.get(&ip) {
+        // A dual-stack socket connects to `::ffff:a.b.c.d`; the resolver
+        // answered for `a.b.c.d`: they are one address.
+        match self.map.get(&ip.to_canonical()) {
             Some((domain, expires)) if *expires > now => Some(domain),
             _ => None,
         }
@@ -73,6 +76,18 @@ mod tests {
 
     fn ip(text: &str) -> IpAddr {
         text.parse().unwrap()
+    }
+
+    #[test]
+    fn an_ipv4_address_in_ipv6_form_is_the_same_address() {
+        let mut c = Correlator::default();
+        c.learn(ip("93.184.216.34"), "example.com", 60, 1000);
+        assert_eq!(
+            c.lookup(ip("::ffff:93.184.216.34"), 1000),
+            Some("example.com")
+        );
+        c.learn(ip("::ffff:203.0.113.5"), "other.example", 60, 1000);
+        assert_eq!(c.lookup(ip("203.0.113.5"), 1000), Some("other.example"));
     }
 
     #[test]

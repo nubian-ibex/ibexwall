@@ -56,7 +56,19 @@ struct TrafficLine {
 #[derive(Default)]
 struct Cookies {
     owners: std::collections::HashMap<u64, (String, i64)>,
+    /// Bytes of a socket whose connection line has not arrived yet: the
+    /// loader enriches connections on a queue that can fall behind (a
+    /// package query, a large file to hash), while counters go straight out.
+    parked: std::collections::HashMap<u64, Parked>,
 }
+
+/// `(sent, received, when it was parked)`.
+type Parked = (u64, u64, i64);
+
+/// How long bytes wait for their socket to be named, and how many sockets
+/// may wait at once.
+const PARK_SECONDS: i64 = 60;
+const PARK_MAX: usize = 4096;
 
 /// Sockets remembered at once. Past it, the ones idle for an hour go, then
 /// everything: a socket forgotten early only loses the bytes it moves later.
@@ -71,6 +83,33 @@ impl Cookies {
             }
         }
         self.owners.insert(cookie, (app, now));
+    }
+
+    fn park(&mut self, cookie: u64, sent: u64, received: u64, now: i64) {
+        if self.parked.len() >= PARK_MAX && !self.parked.contains_key(&cookie) {
+            self.parked.retain(|_, (_, _, at)| now - *at < PARK_SECONDS);
+            if self.parked.len() >= PARK_MAX {
+                return;
+            }
+        }
+        let entry = self.parked.entry(cookie).or_insert((0, 0, now));
+        entry.0 = entry.0.saturating_add(sent);
+        entry.1 = entry.1.saturating_add(received);
+    }
+
+    /// The parked bytes whose socket has been named since, as `(app, sent,
+    /// received)`; what has waited too long is dropped.
+    fn take_named(&mut self, now: i64) -> Vec<(String, u64, u64)> {
+        let owners = &self.owners;
+        let mut named = Vec::new();
+        self.parked.retain(|cookie, (sent, received, at)| {
+            if let Some((app, _)) = owners.get(cookie) {
+                named.push((app.clone(), *sent, *received));
+                return false;
+            }
+            now - *at < PARK_SECONDS
+        });
+        named
     }
 
     fn owner(&mut self, cookie: u64, now: i64) -> Option<&str> {
@@ -309,7 +348,7 @@ impl Monitor {
     }
 
     /// Adds what the loader counted to the programs that own the sockets.
-    /// A socket nobody told us about has no owner and its bytes are dropped.
+    /// A socket nobody has named yet waits a minute for its connection line.
     fn record_traffic(&self, core: &Core, moved: &[(u64, u64, u64)], now: i64) -> Result<()> {
         let mut per_app: std::collections::HashMap<String, (u64, u64)> = Default::default();
         {
@@ -319,7 +358,14 @@ impl Monitor {
                     let total = per_app.entry(app.to_string()).or_default();
                     total.0 = total.0.saturating_add(*sent);
                     total.1 = total.1.saturating_add(*received);
+                } else {
+                    cookies.park(*cookie, *sent, *received, now);
                 }
+            }
+            for (app, sent, received) in cookies.take_named(now) {
+                let total = per_app.entry(app).or_default();
+                total.0 = total.0.saturating_add(sent);
+                total.1 = total.1.saturating_add(received);
             }
         }
         let due = now
@@ -337,6 +383,7 @@ impl Monitor {
             }
             if due {
                 ibexwall_apps::traffic::prune(&transaction, now)?;
+                ibexwall_apps::store::cap(&transaction, ibexwall_apps::store::MAX_APPS)?;
             }
             transaction.commit()?;
             Ok::<_, anyhow::Error>(())
@@ -352,7 +399,9 @@ impl Monitor {
     /// (garbage, unparsable addresses, loopback and unbound sockets).
     fn observation_from(&self, line: &str, now: i64) -> Option<Observation> {
         let parsed = serde_json::from_str::<Line>(line).ok()?;
-        let ip = parsed.dst.parse::<IpAddr>().ok()?;
+        // A dual-stack socket reports `::ffff:127.0.0.1` for loopback and
+        // `::ffff:a.b.c.d` for an IPv4 peer: both are the plain address.
+        let ip = parsed.dst.parse::<IpAddr>().ok()?.to_canonical();
         // Local plumbing is not network traffic: an unbound socket's
         // default destination and loopback services.
         if ip.is_unspecified() || ip.is_loopback() {
@@ -742,6 +791,24 @@ pub async fn serve_monitor(core: Arc<Core>, path: PathBuf) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mapped_loopback_is_not_traffic_and_a_mapped_peer_is_its_ipv4_address() {
+        let monitor = Monitor::new(std::env::temp_dir());
+        let line = |dst: &str| {
+            format!(r#"{{"dst":"{dst}","port":443,"kind":"cli","exe":"/usr/bin/curl"}}"#)
+        };
+        assert!(
+            monitor
+                .observation_from(&line("::ffff:127.0.0.1"), 1)
+                .is_none()
+        );
+        assert!(monitor.observation_from(&line("::1"), 1).is_none());
+        let seen = monitor
+            .observation_from(&line("::ffff:93.184.216.34"), 1)
+            .unwrap();
+        assert_eq!(seen.address, "93.184.216.34");
+    }
 
     #[test]
     fn the_answers_socket_is_never_world_writable_under_the_real_root() {

@@ -46,6 +46,14 @@ impl TxStatus {
     }
 }
 
+/// How many events are kept, and how often the older ones are dropped.
+const EVENTS_KEPT: i64 = 2000;
+const EVENTS_TRIM_EVERY: i64 = 256;
+/// Named restore points kept; the oldest go first.
+const MAX_RESTORE_POINTS: i64 = 100;
+/// How long a decided or expired proposal is kept.
+const PROPOSALS_KEPT_SECS: i64 = 90 * 86_400;
+
 pub struct State {
     conn: Mutex<Connection>,
     snapshots_dir: PathBuf,
@@ -448,8 +456,15 @@ impl State {
             )?;
             conn.execute(
                 "DELETE FROM events WHERE seq NOT IN \
-                 (SELECT seq FROM events ORDER BY seq DESC LIMIT 2000)",
-                [],
+                 (SELECT seq FROM events ORDER BY seq DESC LIMIT ?1)",
+                rusqlite::params![EVENTS_KEPT],
+            )?;
+            // Proposals nobody has to look at any more: decided or expired
+            // long ago. A pending one is never dropped.
+            conn.execute(
+                "DELETE FROM proposals WHERE status != 'pending' \
+                 AND COALESCE(decided_at, created_at) < ?1",
+                rusqlite::params![now_unix - PROPOSALS_KEPT_SECS],
             )?;
             Ok::<(), rusqlite::Error>(())
         })?;
@@ -681,6 +696,14 @@ impl State {
                 "INSERT INTO restore_points (name, tx, created_at) VALUES (?1, ?2, ?3)",
                 rusqlite::params![name, tx, ibexwall_sys::RealClock.unix_now()],
             )?;
+            // Anyone who may read may make one: the oldest markers go, so
+            // the table cannot grow without bound.
+            conn.execute(
+                "DELETE FROM restore_points WHERE name NOT IN (
+                     SELECT name FROM restore_points
+                     ORDER BY created_at DESC, rowid DESC LIMIT ?1)",
+                rusqlite::params![MAX_RESTORE_POINTS],
+            )?;
             Ok(())
         })
     }
@@ -863,6 +886,15 @@ impl State {
                     json
                 ],
             )?;
+            // A daemon that runs for months never restarts to prune: every
+            // so many events, the oldest beyond the window go.
+            let seq = conn.last_insert_rowid();
+            if seq % EVENTS_TRIM_EVERY == 0 {
+                conn.execute(
+                    "DELETE FROM events WHERE seq <= ?1",
+                    rusqlite::params![seq - EVENTS_KEPT],
+                )?;
+            }
             Ok(())
         })
     }
@@ -1335,6 +1367,77 @@ mod tests {
             !state.consume_plan("p1").unwrap(),
             "a replayed apply must lose"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn events_are_trimmed_as_they_arrive_not_only_at_start() {
+        let (dir, state) = temp_state();
+        let event = ibexwall_proto::Event {
+            ts: "t".into(),
+            source: "s".into(),
+            kind: "k".into(),
+            severity: ibexwall_proto::Severity::Info,
+            app: None,
+            data: serde_json::Value::Null,
+            untrusted: serde_json::Value::Null,
+        };
+        for _ in 0..3000 {
+            state.append_event(&event).unwrap();
+        }
+        let kept: i64 = state
+            .with_conn(|conn| conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0)))
+            .unwrap();
+        assert!(kept < 2400, "{kept} events kept");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn restore_points_keep_the_newest_hundred() {
+        let (dir, state) = temp_state();
+        for n in 0..105 {
+            state
+                .create_restore_point(&format!("point-{n:03}"))
+                .unwrap();
+        }
+        let points = state.list_restore_points().unwrap();
+        assert_eq!(points.len(), 100);
+        assert!(points.iter().any(|(name, _, _)| name == "point-104"));
+        assert!(points.iter().all(|(name, _, _)| name != "point-000"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn prune_forgets_old_decided_proposals_and_keeps_the_pending() {
+        let (dir, state) = temp_state();
+        let now = 1_900_000_000_i64;
+        let day = 86_400;
+        state
+            .with_conn(|conn| {
+                for (id, status, created) in [
+                    ("pending-old", "pending", 0),
+                    ("approved-old", "approved", now - 200 * day),
+                    ("expired-old", "expired", now - 200 * day),
+                    ("approved-new", "approved", now - 10 * day),
+                ] {
+                    conn.execute(
+                        "INSERT INTO proposals (id, client, plugin, json, ops_digest, status, created_at) \
+                         VALUES (?1, 'c', 'dev.echo', '{}', 'd', ?2, ?3)",
+                        rusqlite::params![id, status, created],
+                    )?;
+                }
+                Ok::<_, rusqlite::Error>(())
+            })
+            .unwrap();
+        state.prune(now).unwrap();
+        let left: Vec<String> = state
+            .with_conn(|conn| {
+                let mut stmt = conn.prepare("SELECT id FROM proposals ORDER BY id")?;
+                stmt.query_map([], |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap();
+        assert_eq!(left, ["approved-new", "pending-old"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

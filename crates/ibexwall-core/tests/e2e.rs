@@ -953,6 +953,30 @@ async fn a_change_whose_commit_cannot_be_recorded_is_undone_at_once() {
     assert_eq!(state, "rolled_back");
 }
 
+/// Reading the checks changes nothing, and the audit chain cannot be trimmed:
+/// a row per call would only ever grow.
+#[tokio::test]
+async fn running_the_checks_adds_nothing_to_the_audit_chain() {
+    let sandbox = prepare_sandbox();
+    let (_core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    let last = |entries: &serde_json::Value| entries["entries"][0]["seq"].as_i64();
+    let before = client
+        .call("com.ibexwall.Core.ListAudit", json!({ "limit": 1 }))
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        client
+            .call("com.ibexwall.Core.RunChecks", json!({}))
+            .await
+            .unwrap();
+    }
+    let after = client
+        .call("com.ibexwall.Core.ListAudit", json!({ "limit": 1 }))
+        .await
+        .unwrap();
+    assert_eq!(last(&before), last(&after), "{before} then {after}");
+}
+
 /// A log that cannot be read is not an empty one: the screen would show
 /// "nothing happened" over a damaged history.
 #[tokio::test]

@@ -543,14 +543,7 @@ async fn dispatch(
                 json!({ "plugin": info, "manifest": manifest }),
             ))
         }
-        "RunChecks" => {
-            run_checks(
-                core,
-                opt_str_field(&parameters, "plugin")?.as_deref(),
-                &actor,
-            )
-            .await
-        }
+        "RunChecks" => run_checks(core, opt_str_field(&parameters, "plugin")?.as_deref()).await,
         "ListFindings" => {
             core.findings_settled().await;
             let plugin = opt_str_field(&parameters, "plugin")?.unwrap_or_default();
@@ -1194,11 +1187,7 @@ fn authorize_plugin_change(core: &Arc<Core>, id: &str) -> Result<(), VarlinkErro
     Ok(())
 }
 
-async fn run_checks(
-    core: &Arc<Core>,
-    plugin: Option<&str>,
-    actor: &str,
-) -> Result<Reply, VarlinkError> {
+async fn run_checks(core: &Arc<Core>, plugin: Option<&str>) -> Result<Reply, VarlinkError> {
     let targets: Vec<String> = match plugin {
         Some(one) => vec![one.to_string()],
         None => core
@@ -1222,7 +1211,8 @@ async fn run_checks(
             Checked::State(e) => return Err(internal(e)),
         }
     }
-    core.audit(actor, "core", None, "", "run-checks");
+    // Not audited: it reads, and the chain cannot be trimmed, so a row per
+    // call (a screen refreshing, a script) would only ever grow.
     Ok(Reply::result(
         json!({ "findings": findings, "failed": failed }),
     ))

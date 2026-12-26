@@ -1470,26 +1470,38 @@ async fn apply(core: &Arc<Core>, parameters: &Value, actor: &str) -> Result<Repl
     let ops_for_exec = ops.clone();
     let tx_for_exec = tx_id.clone();
     let result = tokio::task::spawn_blocking(move || {
-        let snapshot = engine_core.engine.snapshot(
-            &engine_core.state,
-            &tx_for_exec,
-            &ops_for_exec,
-            &reload_execs,
-        )?;
+        // The flag says whether the machine may have been touched: a snapshot
+        // that failed changed nothing, so there is nothing to roll back.
+        let snapshot = engine_core
+            .engine
+            .snapshot(
+                &engine_core.state,
+                &tx_for_exec,
+                &ops_for_exec,
+                &reload_execs,
+            )
+            .map_err(|e| (false, e))?;
         engine_core
             .engine
-            .execute(Some(&tx_for_exec), &ops_for_exec)?;
-        Ok::<_, anyhow::Error>(snapshot)
+            .execute(Some(&tx_for_exec), &ops_for_exec)
+            .map_err(|e| (true, e))?;
+        Ok::<_, (bool, anyhow::Error)>(snapshot)
     })
     .await
     .map_err(|e| err("Conflict", json!({ "reason": e.to_string() })))?;
 
     let snapshot = match result {
         Ok(snapshot) => snapshot,
-        Err(e) => {
+        Err((touched, e)) => {
             // A failed apply still rolls back; record the real outcome
-            // rather than always saying Failed.
-            let rollback = core.rollback_transaction_blocking(&tx_id, &ops).await;
+            // rather than always saying Failed. One that failed before it
+            // changed anything has nothing to undo, and a rollback with no
+            // snapshot would fail and be retried at every start.
+            let rollback = if touched {
+                core.rollback_transaction_blocking(&tx_id, &ops).await
+            } else {
+                Ok(())
+            };
             core.state
                 .mark_transaction(
                     &tx_id,
@@ -1521,28 +1533,14 @@ async fn apply(core: &Arc<Core>, parameters: &Value, actor: &str) -> Result<Repl
         .verify(&plan.plugin, &tx_id, &ops)
         .await
         .unwrap_or(false);
+    // From here the change is on the machine: whatever stops it from being
+    // recorded as done must put it back, or it stays live with no one
+    // watching it until the next start.
+    let undo = |why: &'static str| {
+        undo_live_change(core, actor, &plan.plugin, &tx_id, &ops, system_pre, why)
+    };
     if !verified {
-        let rollback = core.rollback_transaction_blocking(&tx_id, &ops).await;
-        core.state
-            .mark_transaction(
-                &tx_id,
-                if rollback.is_ok() {
-                    TxStatus::RolledBack
-                } else {
-                    TxStatus::Failed
-                },
-            )
-            .map_err(internal)?;
-        core.audit(
-            actor,
-            &plan.plugin,
-            Some(&tx_id),
-            &crate::audit::ops_digest(&ops),
-            "verify-failed",
-        );
-        if let Some(pre) = system_pre {
-            let _ = system_snapshots::take_post(core, &tx_id, pre).await;
-        }
+        undo("verify-failed").await;
         return Err(err(
             "Conflict",
             json!({ "reason": "plugin verification failed" }),
@@ -1551,9 +1549,10 @@ async fn apply(core: &Arc<Core>, parameters: &Value, actor: &str) -> Result<Repl
 
     let transaction = if plan.requires_confirm {
         let deadline = ibexwall_sys::RealClock.unix_now() + confirm_timeout_s;
-        core.state
-            .set_confirm_deadline(&tx_id, deadline)
-            .map_err(internal)?;
+        if let Err(error) = core.state.set_confirm_deadline(&tx_id, deadline) {
+            undo("record-failed").await;
+            return Err(internal(error));
+        }
         core.audit(
             actor,
             &plan.plugin,
@@ -1571,9 +1570,10 @@ async fn apply(core: &Arc<Core>, parameters: &Value, actor: &str) -> Result<Repl
             restore_point,
         }
     } else {
-        core.state
-            .mark_transaction(&tx_id, TxStatus::Committed)
-            .map_err(internal)?;
+        if let Err(error) = core.state.mark_transaction(&tx_id, TxStatus::Committed) {
+            undo("record-failed").await;
+            return Err(internal(error));
+        }
         core.audit(
             actor,
             &plan.plugin,
@@ -1612,6 +1612,40 @@ async fn apply(core: &Arc<Core>, parameters: &Value, actor: &str) -> Result<Repl
     core.refresh_plugin_findings(None);
     core.publish_transaction_event(&transaction);
     Ok(Reply::result(reply))
+}
+
+/// Puts back a change that is on the machine and cannot be taken further, and
+/// closes its row with what happened.
+async fn undo_live_change(
+    core: &Arc<Core>,
+    actor: &str,
+    plugin: &str,
+    tx_id: &str,
+    ops: &[Op],
+    system_pre: Option<u32>,
+    why: &str,
+) {
+    let rollback = core.rollback_transaction_blocking(tx_id, ops).await;
+    let status = if rollback.is_ok() {
+        TxStatus::RolledBack
+    } else {
+        TxStatus::Failed
+    };
+    // The row may be the very thing that cannot be written: say so, and the
+    // next start finishes the job from the `applying` state it is left in.
+    if let Err(error) = core.state.mark_transaction(tx_id, status) {
+        tracing::error!(%error, transaction = tx_id, "could not close the transaction row");
+    }
+    core.audit(
+        actor,
+        plugin,
+        Some(tx_id),
+        &crate::audit::ops_digest(ops),
+        why,
+    );
+    if let Some(pre) = system_pre {
+        let _ = system_snapshots::take_post(core, tx_id, pre).await;
+    }
 }
 
 #[cfg(test)]

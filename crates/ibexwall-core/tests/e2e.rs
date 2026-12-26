@@ -866,6 +866,93 @@ async fn confirmation_timeout_rolls_back_automatically() {
     );
 }
 
+/// A change that never got as far as touching the machine has nothing to
+/// undo: leaving it `failed` made every start retry a rollback that could
+/// not work, and write another audit row saying so.
+#[tokio::test]
+async fn a_change_that_cannot_be_snapshotted_is_closed_not_failed_for_good() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    client
+        .call(
+            "com.ibexwall.Core.SetPluginEnabled",
+            json!({ "id": "dev.echo", "enabled": true }),
+        )
+        .await
+        .unwrap();
+    let plan = plan_with(&mut client, "dropin").await;
+    // A directory where the file would go: the snapshot cannot read it.
+    let in_the_way = sandbox.root.join("etc/sysctl.d/90-ibexwall-test.conf");
+    let _ = std::fs::remove_file(&in_the_way);
+    std::fs::create_dir_all(&in_the_way).unwrap();
+    let outcome = client
+        .call(
+            "com.ibexwall.Core.Apply",
+            json!({ "plan_id": plan["id"].as_str().unwrap() }),
+        )
+        .await;
+    assert!(outcome.is_err(), "the apply cannot go ahead");
+    let (_, _, state) = core.state.list_transactions(1).unwrap().remove(0);
+    assert_eq!(
+        state, "rolled_back",
+        "nothing ran, so nothing is left to undo"
+    );
+    assert!(
+        core.state
+            .list_recoverable_transactions()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// When the record of a change cannot be finished, the change must not stay
+/// on the machine with no one watching it until the next start.
+#[tokio::test]
+async fn a_change_whose_commit_cannot_be_recorded_is_undone_at_once() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    client
+        .call(
+            "com.ibexwall.Core.SetPluginEnabled",
+            json!({ "id": "dev.echo", "enabled": true }),
+        )
+        .await
+        .unwrap();
+    let plan = plan_with(&mut client, "dropin").await;
+    core.state
+        .with_conn(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER no_commit BEFORE UPDATE ON transactions
+                 WHEN NEW.state = 'committed'
+                 BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;",
+            )
+        })
+        .unwrap();
+    let outcome = client
+        .call(
+            "com.ibexwall.Core.Apply",
+            json!({ "plan_id": plan["id"].as_str().unwrap() }),
+        )
+        .await;
+    assert!(outcome.is_err(), "the apply cannot be reported as done");
+    let target = sandbox.root.join("etc/sysctl.d/90-ibexwall-test.conf");
+    assert_eq!(
+        std::fs::read_to_string(&target).unwrap(),
+        "kernel.ibexwall_test = 0\n",
+        "the change was left live"
+    );
+    let (_, _, state) = core.state.list_transactions(1).unwrap().remove(0);
+    assert_eq!(state, "rolled_back");
+}
+
 #[tokio::test]
 async fn crash_recovery_rolls_back_interrupted_transactions() {
     if plugin_binary().is_none() {

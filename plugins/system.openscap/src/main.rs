@@ -31,6 +31,9 @@ const SERVICE_FILE: &str = "/etc/systemd/system/ibexwall-openscap-scan.service";
 const TIMER_FILE: &str = "/etc/systemd/system/ibexwall-openscap-scan.timer";
 const MANAGED: &str = "/var/lib/ibexwall/openscap/.managed";
 const RESULTS: &str = "/var/lib/ibexwall/openscap/results.xml";
+/// The report carries the whole benchmark: 15 MB on Fedora 45, past the
+/// default read limit.
+const MAX_RESULTS_BYTES: u64 = 64 * 1024 * 1024;
 const PROFILE_PREFIX: &str = "xccdf_org.ssgproject.content_profile_";
 const MAX_FINDINGS: usize = 25;
 
@@ -291,7 +294,7 @@ pub fn parse(xml: &str) -> Outcome {
 }
 
 pub fn evaluate(sandbox: &Sandbox, at: &str) -> CheckReport {
-    let xml = sandbox.read(RESULTS);
+    let xml = sandbox.read_up_to(RESULTS, MAX_RESULTS_BYTES);
     let outcome = xml.as_deref().map(parse);
     let mut findings = Vec::new();
     if let Some(o) = &outcome {

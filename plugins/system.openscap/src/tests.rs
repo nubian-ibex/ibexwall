@@ -117,6 +117,24 @@ fn a_scan_names_a_profile_that_exists_in_the_content_and_runs_oscap_as_a_oneshot
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// The results file carries the whole benchmark with it: 15 MB on Fedora 45,
+/// past what a plugin may read whole by default.
+#[test]
+fn results_too_big_to_read_by_default_are_still_read() {
+    let padded = format!("<Benchmark>{}", " ".repeat(9 * 1024 * 1024))
+        + RESULTS_XML.trim_start_matches(r#"<?xml version="1.0"?><Benchmark>"#);
+    let (root, sandbox) = tree(&[FEDORA, DS, (OSCAP, ""), (RESULTS, &padded)]);
+    let report = evaluate(&sandbox, "x");
+    assert_eq!(report.results[0].outcome, CheckOutcome::Fail);
+    let note = report
+        .findings
+        .iter()
+        .find(|f| f.id == "detect.openscap")
+        .unwrap();
+    assert_eq!(note.summary_key, "detect-openscap-scanned");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// The data stream grows with every release (Fedora 45's is 22 MB, past what a
 /// plugin may read whole), and the profile can sit anywhere in it.
 #[test]

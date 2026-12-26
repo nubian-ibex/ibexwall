@@ -212,6 +212,13 @@ impl Sandbox {
     /// read lives in a home directory, where a link to `/dev/zero` or a FIFO
     /// would block the plugin or exhaust its memory. The open never waits.
     pub fn read(&self, path: &str) -> Option<String> {
+        self.read_up_to(path, MAX_READ_BYTES)
+    }
+
+    /// [`Sandbox::read`] with a limit the caller sets, for a file its own
+    /// tool wrote that is known to run past the default (an OpenSCAP report
+    /// is 15 MB). The same checks apply: a regular file, never waited on.
+    pub fn read_up_to(&self, path: &str, limit: u64) -> Option<String> {
         use std::io::Read as _;
         use std::os::unix::fs::OpenOptionsExt as _;
         let file = std::fs::OpenOptions::new()
@@ -225,8 +232,8 @@ impl Sandbox {
             return None;
         }
         let mut bytes = Vec::new();
-        file.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes).ok()?;
-        if bytes.len() as u64 > MAX_READ_BYTES {
+        file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > limit {
             return None;
         }
         String::from_utf8(bytes).ok()
@@ -507,6 +514,8 @@ mod tests {
         std::os::unix::fs::symlink("/dev/zero", root.join("h/zero")).unwrap();
         let sandbox = Sandbox::at(&root);
         assert!(sandbox.read("/h/big").is_none(), "read refuses it");
+        assert!(sandbox.read_up_to("/h/big", MAX_READ_BYTES + 100).is_some());
+        assert!(sandbox.read_up_to("/h/big", 10).is_none());
         assert!(sandbox.file_contains("/h/big", "needle"));
         assert!(sandbox.file_contains("/h/split", "needle"));
         assert!(!sandbox.file_contains("/h/big", "absent"));

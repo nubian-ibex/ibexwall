@@ -953,6 +953,55 @@ async fn a_change_whose_commit_cannot_be_recorded_is_undone_at_once() {
     assert_eq!(state, "rolled_back");
 }
 
+/// The choice is what an upgrade follows: it is written before the unit is
+/// touched, and if it cannot be written the unit is left alone and the
+/// person is told. The systemd here is a fake: nothing reaches the machine.
+#[tokio::test]
+async fn a_monitor_choice_that_cannot_be_kept_is_an_error_and_changes_nothing() {
+    let sandbox = prepare_sandbox();
+    let systemd = Arc::new(ibexwall_sys::FakeSystemd::new());
+    let (_core, mut client) = spawn_daemon_with(&sandbox, all_actions_polkit(), {
+        let systemd = Arc::clone(&systemd);
+        move |core| core.engine.sys.systemd = systemd
+    })
+    .await;
+    let choice =
+        ibexwall_proto::names::path_under(&sandbox.root, ibexwall_proto::names::MONITOR_CHOICE);
+    // A directory where the file would go.
+    std::fs::create_dir_all(&choice).unwrap();
+    let outcome = client
+        .call(
+            "com.ibexwall.Core.SetMonitorEnabled",
+            json!({ "enabled": true }),
+        )
+        .await;
+    assert!(outcome.is_err(), "{outcome:?}");
+    assert!(systemd.log.is_empty(), "{:?}", systemd.log.snapshot());
+}
+
+/// And when it can, the choice is kept as the person made it.
+#[tokio::test]
+async fn a_monitor_choice_is_kept_and_the_unit_follows_it() {
+    let sandbox = prepare_sandbox();
+    let systemd = Arc::new(ibexwall_sys::FakeSystemd::new());
+    let (_core, mut client) = spawn_daemon_with(&sandbox, all_actions_polkit(), {
+        let systemd = Arc::clone(&systemd);
+        move |core| core.engine.sys.systemd = systemd
+    })
+    .await;
+    client
+        .call(
+            "com.ibexwall.Core.SetMonitorEnabled",
+            json!({ "enabled": false }),
+        )
+        .await
+        .unwrap();
+    let choice =
+        ibexwall_proto::names::path_under(&sandbox.root, ibexwall_proto::names::MONITOR_CHOICE);
+    assert_eq!(std::fs::read_to_string(choice).unwrap(), "off\n");
+    assert!(!systemd.log.is_empty());
+}
+
 /// Reading the checks changes nothing, and the audit chain cannot be trimmed:
 /// a row per call would only ever grow.
 #[tokio::test]

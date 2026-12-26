@@ -69,7 +69,7 @@ impl SysBundle {
         Self {
             fs: Arc::new(RealFs::with_root(root.to_path_buf())),
             runner: Arc::new(firewall::RealRunner),
-            systemd: Arc::new(RealSystemd::new()),
+            systemd: Arc::new(RealSystemd::under(root)),
             sysctl: Arc::new(RealSysctl::with_root(root.to_path_buf())),
             clock: Arc::new(RealClock),
             // Real nftables only on the real root; a sandbox never applies

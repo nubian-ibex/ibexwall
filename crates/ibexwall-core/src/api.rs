@@ -505,18 +505,31 @@ async fn dispatch(
             } else {
                 ibexwall_proto::UnitAction::Disable
             };
+            // The choice is what an upgrade follows, so it is written first
+            // and an error is the person's to see: a unit that was switched
+            // while the choice was lost would be undone by the next upgrade.
+            let choice = names::path_under(&core.root, names::MONITOR_CHOICE);
+            let earlier = std::fs::read_to_string(&choice).ok();
+            if let Some(dir) = choice.parent() {
+                std::fs::create_dir_all(dir).map_err(internal)?;
+            }
+            std::fs::write(&choice, if enabled { "on\n" } else { "off\n" }).map_err(internal)?;
             // enable --now / disable --now: on at once and after a reboot.
             // systemctl blocks: keep it off the async threads.
             let systemd = Arc::clone(&core.engine.sys.systemd);
-            tokio::task::spawn_blocking(move || systemd.apply(names::UNIT_MONITOR, action, true))
-                .await
-                .map_err(internal)?
-                .map_err(|e| err("Conflict", json!({ "reason": e.to_string() })))?;
-            let choice = names::path_under(&core.root, names::MONITOR_CHOICE);
-            if let Some(dir) = choice.parent() {
-                let _ = std::fs::create_dir_all(dir);
+            let switched = tokio::task::spawn_blocking(move || {
+                systemd.apply(names::UNIT_MONITOR, action, true)
+            })
+            .await
+            .map_err(internal)?;
+            if let Err(error) = switched {
+                // Nothing changed, so the choice goes back as it was.
+                let _ = match earlier {
+                    Some(text) => std::fs::write(&choice, text),
+                    None => std::fs::remove_file(&choice),
+                };
+                return Err(err("Conflict", json!({ "reason": error.to_string() })));
             }
-            let _ = std::fs::write(&choice, if enabled { "on\n" } else { "off\n" });
             if !enabled {
                 core.monitor.set_status(false, Some("turned off"));
             }

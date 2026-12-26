@@ -82,6 +82,15 @@ impl Default for RealSystemd {
 }
 
 impl RealSystemd {
+    /// For a bundle bound to `root`: only the real `/` may reach systemd.
+    /// `new` asks the environment instead, which a test that passes its
+    /// sandbox root explicitly does not set.
+    pub fn under(root: &std::path::Path) -> Self {
+        Self {
+            enabled: root == std::path::Path::new("/"),
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -358,6 +367,19 @@ impl Systemd for FakeSystemd {
 
 #[cfg(test)]
 mod tests {
+    /// A bundle bound to a sandbox root must never reach the machine's
+    /// systemd, whatever the environment says: the real `/` is the only root
+    /// that may. Only the constructor is called here, nothing is run.
+    #[test]
+    fn only_the_real_root_may_reach_systemd() {
+        let sandbox = RealSystemd::under(std::path::Path::new("/tmp/ibx-sandbox"));
+        let error = sandbox
+            .apply("ibexwall-test.service", UnitAction::Stop, true)
+            .unwrap_err();
+        assert!(error.to_string().contains("disabled"), "{error}");
+        assert!(RealSystemd::under(std::path::Path::new("/")).enabled);
+    }
+
     use super::*;
 
     #[test]

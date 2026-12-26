@@ -115,27 +115,33 @@ fn harvest_loop(mut harvest: traffic::Harvest, sink: std::sync::Arc<std::sync::M
     }
 }
 
-/// Starts recording the path each program is executed with; `Some` says why
-/// it is off. The raw tracepoint comes first: it attaches through `bpf()`,
-/// which `kernel.perf_event_paranoid` does not gate, while Debian and Ubuntu
-/// refuse the classic one's `perf_event_open` to a unit without
-/// `CAP_SYS_ADMIN`. The classic one remains for kernels without BTF
-/// (ADR-0052).
+/// Starts recording the path each program is executed with, and keeping it
+/// right as tasks fork and exit; `Some` says why it is off. The raw
+/// tracepoints come first: they attach through `bpf()`, which
+/// `kernel.perf_event_paranoid` does not gate, while Debian and Ubuntu
+/// refuse the classic ones' `perf_event_open` to a unit without
+/// `CAP_SYS_ADMIN`. The classic ones remain for kernels without BTF
+/// (ADR-0052). Exit and fork go first and exec last: an entry is made only
+/// by exec, so none can exist that nothing would clear.
 fn capture_exec(ebpf: &mut aya::Ebpf) -> Result<Option<String>> {
     let Err(raw) = capture_exec_raw(ebpf) else {
         return Ok(None);
     };
     eprintln!("ibexwall-ebpf-loader: raw exec tracepoint off: {raw:#}");
-    let exec: &mut TracePoint = ebpf
-        .program_mut("ibexwall_exec")
-        .context("ibexwall_exec not found in the ELF")?
-        .try_into()
-        .context("ibexwall_exec has the wrong type")?;
-    exec.load().context("loading ibexwall_exec")?;
-    Ok(exec
-        .attach("sched", "sched_process_exec")
-        .err()
-        .map(|error| {
+    for (program, event) in [
+        ("ibexwall_exit", "sched_process_exit"),
+        ("ibexwall_fork", "sched_process_fork"),
+        ("ibexwall_exec", "sched_process_exec"),
+    ] {
+        let tracepoint: &mut TracePoint = ebpf
+            .program_mut(program)
+            .with_context(|| format!("{program} not found in the ELF"))?
+            .try_into()
+            .with_context(|| format!("{program} has the wrong type"))?;
+        tracepoint
+            .load()
+            .with_context(|| format!("loading {program}"))?;
+        if let Err(error) = tracepoint.attach("sched", event) {
             let mut reason = format!("kernel-side exec capture is off ({error})");
             if let Some(paranoid) = std::fs::read_to_string("/proc/sys/kernel/perf_event_paranoid")
                 .ok()
@@ -146,25 +152,38 @@ fn capture_exec(ebpf: &mut aya::Ebpf) -> Result<Option<String>> {
                     "; kernel.perf_event_paranoid is {paranoid}, which refuses perf_event_open"
                 ));
             }
-            reason
-        }))
+            return Ok(Some(reason));
+        }
+    }
+    Ok(None)
 }
 
-/// The raw tracepoint needs one offset from the kernel's BTF, stored in the
-/// map before the program can run.
+/// The raw tracepoints need two offsets from the kernel's BTF, stored in
+/// their maps before the programs can run.
 fn capture_exec_raw(ebpf: &mut aya::Ebpf) -> Result<()> {
-    let offset = btf::bprm_filename_offset().map_err(anyhow::Error::msg)?;
-    let map = ebpf
-        .map_mut("IBEXWALL_BPRM_FILENAME")
-        .context("IBEXWALL_BPRM_FILENAME not found in the ELF")?;
-    aya::maps::Array::<_, u32>::try_from(map)?.set(0, &offset, 0)?;
-    let exec: &mut RawTracePoint = ebpf
-        .program_mut("ibexwall_exec_raw")
-        .context("ibexwall_exec_raw not found in the ELF")?
-        .try_into()?;
-    exec.load().context("loading ibexwall_exec_raw")?;
-    exec.attach("sched_process_exec")
-        .context("attaching ibexwall_exec_raw")?;
+    for (map, offset) in [
+        ("IBEXWALL_BPRM_FILENAME", btf::bprm_filename_offset()),
+        ("IBEXWALL_TASK_PID", btf::task_pid_offset()),
+    ] {
+        let offset = offset.map_err(anyhow::Error::msg)?;
+        let found = ebpf
+            .map_mut(map)
+            .with_context(|| format!("{map} not found in the ELF"))?;
+        aya::maps::Array::<_, u32>::try_from(found)?.set(0, &offset, 0)?;
+    }
+    for (program, event) in [
+        ("ibexwall_exit_raw", "sched_process_exit"),
+        ("ibexwall_fork_raw", "sched_process_fork"),
+        ("ibexwall_exec_raw", "sched_process_exec"),
+    ] {
+        let raw: &mut RawTracePoint = ebpf
+            .program_mut(program)
+            .with_context(|| format!("{program} not found in the ELF"))?
+            .try_into()?;
+        raw.load().with_context(|| format!("loading {program}"))?;
+        raw.attach(event)
+            .with_context(|| format!("attaching {program}"))?;
+    }
     Ok(())
 }
 

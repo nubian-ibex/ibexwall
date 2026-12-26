@@ -181,6 +181,56 @@ getent hosts fedoraproject.org >/dev/null || { echo "DNS BROKEN AFTER STOP"; exi
     );
 
     scenario!(
+        "v2 a blocked program stays blocked through an exec burst, and so does the child it forks",
+        r#"
+set -e
+sudo mkdir -p /tmp/blocked
+PY=$(readlink -f $(command -v python3))
+sudo cp "$PY" /tmp/blocked/python3
+sudo chmod 755 /tmp/blocked/python3
+echo '[{"exe_prefix": "/tmp/blocked/", "verdict": "block"}]' > /tmp/rules2.json
+sudo sh -c 'nohup /usr/bin/ibexwall-ebpf-loader --rules /tmp/rules2.json >/tmp/f6c.json 2>/tmp/f6c.err & echo $! >/tmp/f6c.pid'
+trap 'sudo kill $(cat /tmp/f6c.pid) 2>/dev/null || true; rm -f /tmp/burst.done' EXIT
+sleep 2
+sudo kill -0 $(cat /tmp/f6c.pid) || { echo "LOADER DIED"; cat /tmp/f6c.err; exit 1; }
+# Waits, without connecting, until the burst is over; then connects itself and
+# from a child that never execs. Nothing refreshed its entry in between.
+cat > /tmp/long.py <<'EOF'
+import os, socket, time
+def attempt():
+    s = socket.socket(); s.settimeout(3)
+    try:
+        s.connect(("10.0.2.3", 53))
+        return "ok"
+    except PermissionError:
+        return "EPERM"
+    except OSError:
+        return "other"
+while not os.path.exists("/tmp/burst.done"):
+    time.sleep(0.2)
+mine = attempt()
+pid = os.fork()
+if pid == 0:
+    print("child=" + attempt(), flush=True)
+    os._exit(0)
+os.waitpid(pid, 0)
+print("parent=" + mine, flush=True)
+EOF
+rm -f /tmp/burst.done
+/tmp/blocked/python3 /tmp/long.py > /tmp/long.out &
+LONG=$!
+sleep 1
+# Far more distinct programs than the table held before, one exec each.
+for _i in $(seq 1 20000); do /bin/true; done
+touch /tmp/burst.done
+wait $LONG
+echo "METRIC: after 20000 execs: $(tr '\n' ' ' < /tmp/long.out)"
+grep -q "parent=EPERM" /tmp/long.out || { echo "THE BLOCKED PROGRAM CONNECTED AFTER THE BURST: $(cat /tmp/long.out)"; exit 1; }
+grep -q "child=EPERM" /tmp/long.out || { echo "ITS FORKED CHILD CONNECTED: $(cat /tmp/long.out)"; exit 1; }
+"#
+    );
+
+    scenario!(
         "a0 Ask: the first packet waits for the answer, then goes or is refused; no listener means open",
         r#"
 set -e

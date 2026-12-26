@@ -14,7 +14,7 @@ use aya_ebpf::{
         bpf_probe_read_kernel, bpf_probe_read_kernel_str_bytes,
     },
     macros::{cgroup_skb, cgroup_sock_addr, map, raw_tracepoint, tracepoint},
-    maps::{LruHashMap, LruPerCpuHashMap, RingBuf},
+    maps::{HashMap, LruHashMap, LruPerCpuHashMap, RingBuf},
     programs::{RawTracePointContext, SkBuffContext, SockAddrContext, TracePointContext},
 };
 use ibexwall_net_common::{ConnectEvent, EVENT_LEN, EXE_LEN, verdict};
@@ -25,10 +25,13 @@ use ibexwall_net_common::{ConnectEvent, EVENT_LEN, EXE_LEN, verdict};
 #[map(name = "IBEXWALL_CONNECTS")]
 static mut EVENTS: RingBuf = RingBuf::with_byte_size(1 << 20, 0);
 
-/// pid to the path it was executed with. LRU, so exited processes age out
-/// without an exit hook; a pid reused by a new exec is simply overwritten.
+/// pid to the path it was executed with. A plain table: an LRU one lost the
+/// entry of a program that had been quiet while others exec'd, and a blocked
+/// program then connected under the default. An entry is made at exec,
+/// copied to the child at fork and dropped when its task exits, so a pid the
+/// kernel reuses starts clean. The size is the room for every live task.
 #[map(name = "IBEXWALL_EXES")]
-static mut EXES: LruHashMap<u32, [u8; EXE_LEN]> = LruHashMap::with_max_entries(8192, 0);
+static mut EXES: HashMap<u32, [u8; EXE_LEN]> = HashMap::with_max_entries(65536, 0);
 
 /// Bytes per socket, `[sent, received]` per CPU, keyed by the socket cookie
 /// (ADR-0053). LRU: a socket that went quiet ages out without a close hook;
@@ -198,6 +201,85 @@ fn remember_exec_raw(ctx: &RawTracePointContext) -> Result<(), i32> {
     let filename =
         unsafe { bpf_probe_read_kernel(binprm.wrapping_add(offset).cast::<*const u8>()) }?;
     remember(filename)
+}
+
+/// The task that exits takes its entry with it. The key is the thread id:
+/// for a thread that is not the group's leader it is an entry `inherit`
+/// made for it, and for the leader it is the process's own.
+/// shortcut: a leader that exits while its threads run drops the process's
+/// entry early (the default then applies); upgrade with a group-dead check.
+fn forget_exit() {
+    let tid = bpf_get_current_pid_tgid() as u32;
+    // SAFETY: static map access.
+    let exes = unsafe { &*core::ptr::addr_of!(EXES) };
+    let _ = exes.remove(&tid);
+}
+
+#[tracepoint]
+pub fn ibexwall_exit(_ctx: TracePointContext) -> u32 {
+    forget_exit();
+    0
+}
+
+/// The same hook through `bpf()`, for the kernels that refuse the classic
+/// one (ADR-0052). It needs nothing from the record: the task is current.
+#[raw_tracepoint(tracepoint = "sched_process_exit")]
+pub fn ibexwall_exit_raw(_ctx: RawTracePointContext) -> i32 {
+    forget_exit();
+    0
+}
+
+/// The child starts as its parent's program: a process that forks without
+/// exec'ing (a worker pool, a subshell) is the same program until it execs.
+/// The parent is the current task; a thread gets an entry too, which its
+/// exit removes.
+fn inherit(child: u32) {
+    let parent = (bpf_get_current_pid_tgid() >> 32) as u32;
+    // SAFETY: static map access.
+    let exes = unsafe { &*core::ptr::addr_of!(EXES) };
+    // SAFETY: map lookup with an owned key; the value is copied out before
+    // the map is written.
+    let Some(path) = (unsafe { exes.get(&parent) }).copied() else {
+        return;
+    };
+    let _ = exes.insert(&child, &path, 0);
+}
+
+/// Offset of `child_pid` in the `sched_process_fork` record, after the
+/// 8-byte header, the parent's 16-byte comm and its pid, and the child's
+/// 16-byte comm (stable: see the tracepoint's `format` file).
+const FORK_CHILD_AT: usize = 44;
+
+#[tracepoint]
+pub fn ibexwall_fork(ctx: TracePointContext) -> u32 {
+    // SAFETY: reads a u32 at a fixed offset of the tracepoint record.
+    if let Ok(child) = unsafe { ctx.read_at::<u32>(FORK_CHILD_AT) } {
+        inherit(child);
+    }
+    0
+}
+
+/// Offset of `task_struct.pid`, read by the loader from the running
+/// kernel's BTF like the one for `linux_binprm.filename`.
+#[map(name = "IBEXWALL_TASK_PID")]
+static mut TASK_PID: aya_ebpf::maps::Array<u32> = aya_ebpf::maps::Array::with_max_entries(1, 0);
+
+/// The raw tracepoint's arguments are the parent task and the child task.
+#[raw_tracepoint(tracepoint = "sched_process_fork")]
+pub fn ibexwall_fork_raw(ctx: RawTracePointContext) -> i32 {
+    let _ = fork_raw(&ctx);
+    0
+}
+
+fn fork_raw(ctx: &RawTracePointContext) -> Result<(), i32> {
+    // SAFETY: static map access.
+    let offsets = unsafe { &*core::ptr::addr_of!(TASK_PID) };
+    let offset = *offsets.get(0).ok_or(0)? as usize;
+    let child: *const u8 = ctx.arg(1);
+    // SAFETY: a helper-checked read at the offset taken from this kernel's BTF.
+    let pid: u32 = unsafe { bpf_probe_read_kernel(child.wrapping_add(offset).cast::<u32>()) }?;
+    inherit(pid);
+    Ok(())
 }
 
 /// Stores the NUL terminated path at `filename` for the current process.

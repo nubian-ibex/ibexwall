@@ -82,9 +82,18 @@ fn member_offset(bytes: &[u8], name: &str, member: &str) -> Result<u32, String> 
 
 /// `linux_binprm.filename` on this kernel; `Err` where there is no BTF.
 pub fn bprm_filename_offset() -> Result<u32, String> {
+    kernel_member_offset("linux_binprm", "filename")
+}
+
+/// `task_struct.pid` on this kernel (the thread id); `Err` where there is no BTF.
+pub fn task_pid_offset() -> Result<u32, String> {
+    kernel_member_offset("task_struct", "pid")
+}
+
+fn kernel_member_offset(name: &str, member: &str) -> Result<u32, String> {
     let bytes = std::fs::read("/sys/kernel/btf/vmlinux")
         .map_err(|e| format!("reading /sys/kernel/btf/vmlinux: {e}"))?;
-    member_offset(&bytes, "linux_binprm", "filename")
+    member_offset(&bytes, name, member)
 }
 
 #[cfg(test)]
@@ -162,5 +171,7 @@ mod tests {
         }
         let offset = bprm_filename_offset().expect("this kernel's BTF");
         assert!(offset > 0 && offset < 4096, "{offset}");
+        let offset = task_pid_offset().expect("this kernel's BTF");
+        assert!(offset > 0 && offset < 16384, "{offset}");
     }
 }

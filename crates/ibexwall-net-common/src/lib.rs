@@ -100,6 +100,14 @@ impl ExeRule {
     /// struct (the eBPF stack is 512 bytes and a copy of the rule is 98).
     /// `None` for a free slot, a corrupt one, or a path that does not match.
     pub fn verdict_if_wire_matches(bytes: &[u8], path: &[u8]) -> Option<u8> {
+        let folded = merged_usr(path);
+        match Self::wire_matches_exactly(bytes, path) {
+            None if folded.len() != path.len() => Self::wire_matches_exactly(bytes, folded),
+            found => found,
+        }
+    }
+
+    fn wire_matches_exactly(bytes: &[u8], path: &[u8]) -> Option<u8> {
         if bytes.len() != EXE_RULE_LEN {
             return None;
         }
@@ -124,12 +132,34 @@ impl ExeRule {
     /// True when `path` (NUL padded or exact) matches: it starts with this
     /// rule's text and, for an exact rule, ends right after it.
     pub fn matches(&self, path: &[u8]) -> bool {
+        self.matches_exactly(path) || self.matches_exactly(merged_usr(path))
+    }
+
+    fn matches_exactly(&self, path: &[u8]) -> bool {
         let len = self.len as usize;
         if path.len() < len || path[..len] != self.prefix[..len] {
             return false;
         }
         self.verdict & EXE_RULE_EXACT == 0 || path.get(len).is_none_or(|next| *next == 0)
     }
+}
+
+/// The path with the merged-usr alias folded: `/usr/bin/x` is `/bin/x`, and
+/// likewise `sbin`, `lib` and `lib64`. The kernel records a program as it was
+/// run (`/bin/curl`) while a rule is made from where its package puts it
+/// (`/usr/bin/curl`), so both sides fold before they are compared.
+/// shortcut: assumes `/bin` is `/usr/bin`; every distribution shipped for
+/// has merged them, upgrade this when one that splits them is.
+pub fn merged_usr(path: &[u8]) -> &[u8] {
+    let Some(rest) = path.strip_prefix(b"/usr") else {
+        return path;
+    };
+    for dir in [&b"/bin/"[..], b"/sbin/", b"/lib/", b"/lib64/"] {
+        if rest.starts_with(dir) {
+            return rest;
+        }
+    }
+    path
 }
 
 /// The wire length of one exe rule: 1 + 1 + 96.
@@ -330,6 +360,64 @@ mod tests {
         // The same text as a plain prefix rule matches both.
         let prefix = rule("/usr/bin/curl", verdict::BLOCK);
         assert!(prefix.matches(&longer));
+    }
+
+    #[test]
+    fn merged_usr_folds_only_the_four_system_directories() {
+        for (path, folded) in [
+            ("/usr/bin/curl", "/bin/curl"),
+            ("/usr/sbin/sshd", "/sbin/sshd"),
+            ("/usr/lib/firefox/firefox", "/lib/firefox/firefox"),
+            ("/usr/lib64/x", "/lib64/x"),
+            ("/bin/curl", "/bin/curl"),
+            ("/usr/local/bin/curl", "/usr/local/bin/curl"),
+            ("/usr/libexec/x", "/usr/libexec/x"),
+            ("/usr/", "/usr/"),
+            ("/opt/usr/bin/curl", "/opt/usr/bin/curl"),
+            ("", ""),
+        ] {
+            assert_eq!(merged_usr(path.as_bytes()), folded.as_bytes(), "{path}");
+        }
+    }
+
+    /// A rule is written folded, so one slot holds both names of a program:
+    /// `/usr/bin/curl` as the owning package names it, `/bin/curl` as a
+    /// unit or a script runs it.
+    #[test]
+    fn a_folded_rule_matches_a_program_by_either_name() {
+        let mut exact = rule("/bin/curl", verdict::BLOCK);
+        exact.verdict |= EXE_RULE_EXACT;
+        let mut wire = [0u8; EXE_RULE_LEN];
+        exact.write_to(&mut wire);
+        let mut padded = [0u8; EXE_LEN];
+        for (path, hit) in [
+            ("/bin/curl", true),
+            ("/usr/bin/curl", true),
+            ("/usr/bin/curl-foo", false),
+            ("/usr/local/bin/curl", false),
+            ("/opt/usr/bin/curl", false),
+            ("/sbin/curl", false),
+        ] {
+            padded.fill(0);
+            padded[..path.len()].copy_from_slice(path.as_bytes());
+            let expected = hit.then_some(verdict::BLOCK);
+            assert_eq!(
+                ExeRule::verdict_if_wire_matches(&wire, &padded),
+                expected,
+                "{path}"
+            );
+            assert_eq!(exact.matches(&padded), hit, "{path}");
+        }
+        // A rule that names a prefix above the folded directories still
+        // matches the whole tree, whichever name the program runs under.
+        let tree = rule("/usr/", verdict::ASK);
+        assert!(tree.matches(b"/usr/bin/curl"));
+        let mut wire = [0u8; EXE_RULE_LEN];
+        tree.write_to(&mut wire);
+        assert_eq!(
+            ExeRule::verdict_if_wire_matches(&wire, b"/usr/bin/curl"),
+            Some(verdict::ASK)
+        );
     }
 
     #[test]

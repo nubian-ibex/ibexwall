@@ -77,6 +77,13 @@ can() {
 # The blocked program: TCP to a real peer, and its own report says the
 # connection failed (EPERM, not a timeout).
 if can curl -s -o /dev/null http://10.0.2.3:53/; then echo "BLOCKED CURL CONNECTED (TCP)"; exit 1; fi
+# The same program run by its other name (merged /usr): the rule names where
+# the package puts it, a unit or a script may run it as /bin/curl. Refused at
+# once, as above: exit 7, not a reply from the peer.
+if [ "$(readlink -f /bin/curl)" = /usr/bin/curl ]; then
+  RC=0; /bin/curl -sS -o /dev/null --max-time 6 http://10.0.2.3:53/ 2>/dev/null || RC=$?
+  [ "$RC" = 7 ] || { echo "/bin/curl: rc=$RC, the rule did not hold under its other name"; exit 1; }
+fi
 START=$(date +%s%N)
 RC=0; curl -sS -o /dev/null http://10.0.2.3:53/ 2>/tmp/curl.err || RC=$?
 MS=$(( ($(date +%s%N) - START) / 1000000 ))

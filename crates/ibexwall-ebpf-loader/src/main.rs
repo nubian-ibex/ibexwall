@@ -461,8 +461,10 @@ impl Enforcer {
                     }
                 }
             } else if let Some(text) = rule.exe_exact.as_ref().or(rule.exe_prefix.as_ref()) {
+                // Written folded, so one slot holds both names of the program.
+                let text = ibexwall_net_common::merged_usr(text.as_bytes());
                 let mut bytes = [0u8; ibexwall_net_common::EXE_RULE_PREFIX_LEN];
-                bytes[..text.len()].copy_from_slice(text.as_bytes());
+                bytes[..text.len()].copy_from_slice(text);
                 let flag = if rule.exe_exact.is_some() {
                     ibexwall_net_common::EXE_RULE_EXACT
                 } else {

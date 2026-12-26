@@ -162,10 +162,7 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
         )
     })?;
     let path = format!("{CONTENT_DIR}/{content}");
-    if !sandbox
-        .read(&path)
-        .is_some_and(|text| text.contains(&format!("{PROFILE_PREFIX}{profile}\"")))
-    {
+    if !sandbox.file_contains(&path, &format!("{PROFILE_PREFIX}{profile}\"")) {
         return Err(PluginError::invalid(
             "profile",
             format!("`{profile}` is not a profile of {content}"),

@@ -258,6 +258,41 @@ impl Sandbox {
         self.path(path).exists()
     }
 
+    /// Whether a regular file holds `needle`, however large it is: it is read
+    /// in blocks and never kept, for what `read` refuses (the SCAP data
+    /// streams run to tens of MB). Unreadable, a FIFO or missing is `false`.
+    /// shortcut: no size cap, only root-owned system paths are named here.
+    pub fn file_contains(&self, path: &str, needle: &str) -> bool {
+        use std::io::Read as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let needle = needle.as_bytes();
+        let Ok(mut file) = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)
+            .open(self.path(path))
+        else {
+            return false;
+        };
+        if needle.is_empty() || !file.metadata().is_ok_and(|meta| meta.is_file()) {
+            return false;
+        }
+        let mut buf = vec![0u8; 64 * 1024 + needle.len()];
+        // The tail of one block is kept in front of the next, so a match
+        // that straddles two blocks is found.
+        let mut kept = 0;
+        loop {
+            let Ok(read @ 1..) = file.read(&mut buf[kept..]) else {
+                return false;
+            };
+            let end = kept + read;
+            if buf[..end].windows(needle.len()).any(|w| w == needle) {
+                return true;
+            }
+            kept = (needle.len() - 1).min(end);
+            buf.copy_within(end - kept..end, 0);
+        }
+    }
+
     /// Whether the path is there at all, a link included even when its
     /// target is not a file: systemd's `/run/systemd/units/invocation:<unit>`
     /// entries are links to an id, not to anything on disk.
@@ -454,6 +489,33 @@ mod tests {
         );
         std::fs::remove_file(root.join("proc/1/mountinfo")).unwrap();
         assert_eq!(sandbox.host_mounts(), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn file_contains_finds_a_needle_past_the_read_limit_and_across_blocks() {
+        let root = std::env::temp_dir().join(format!("ibx-fc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("h")).unwrap();
+        let mut big = vec![b'.'; MAX_READ_BYTES as usize + 1];
+        big.extend_from_slice(b"needle");
+        std::fs::write(root.join("h/big"), &big).unwrap();
+        // Split by the 64 KiB block: the needle starts three bytes before it.
+        let mut split = vec![b'.'; 64 * 1024 - 3];
+        split.extend_from_slice(b"needle");
+        std::fs::write(root.join("h/split"), &split).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", root.join("h/zero")).unwrap();
+        let sandbox = Sandbox::at(&root);
+        assert!(sandbox.read("/h/big").is_none(), "read refuses it");
+        assert!(sandbox.file_contains("/h/big", "needle"));
+        assert!(sandbox.file_contains("/h/split", "needle"));
+        assert!(!sandbox.file_contains("/h/big", "absent"));
+        assert!(!sandbox.file_contains("/h/missing", "needle"));
+        assert!(!sandbox.file_contains("/h/big", ""));
+        assert!(
+            !sandbox.file_contains("/h/zero", "needle"),
+            "a device is not a file"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

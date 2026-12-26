@@ -117,6 +117,22 @@ fn a_scan_names_a_profile_that_exists_in_the_content_and_runs_oscap_as_a_oneshot
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// The data stream grows with every release (Fedora 45's is 22 MB, past what a
+/// plugin may read whole), and the profile can sit anywhere in it.
+#[test]
+fn a_data_stream_too_big_to_read_whole_still_names_its_profiles() {
+    let (root, sandbox) = tree(&[FEDORA, (OSCAP, "")]);
+    let big = root.join(DS.0.trim_start_matches('/'));
+    std::fs::create_dir_all(big.parent().unwrap()).unwrap();
+    let mut text = " ".repeat(9 * 1024 * 1024);
+    text.push_str(DS.1);
+    std::fs::write(&big, text).unwrap();
+    assert!(plan(&sandbox, &scan("")).is_ok());
+    assert!(plan(&sandbox, &scan("anssi_bp28_minimal")).is_ok());
+    assert!(plan(&sandbox, &scan("nonexistent")).is_err());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn nothing_is_planned_without_the_scanner_or_its_content() {
     let (r1, none) = tree(&[FEDORA]);

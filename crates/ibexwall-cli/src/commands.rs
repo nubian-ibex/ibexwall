@@ -307,7 +307,7 @@ pub(crate) async fn apps(
             client
                 .call(
                     "com.ibexwall.Core.SetDefaultMode",
-                    serde_json::json!({ "mode": mode }),
+                    ask(serde_json::json!({ "mode": mode })),
                 )
                 .await?;
             if !json {
@@ -391,7 +391,7 @@ pub(crate) async fn prompts(
             client
                 .call(
                     "com.ibexwall.Core.AnswerPrompt",
-                    serde_json::json!({ "id": id, "decision": decision, "scope": scope }),
+                    ask(serde_json::json!({ "id": id, "decision": decision, "scope": scope })),
                 )
                 .await?;
             if !json {

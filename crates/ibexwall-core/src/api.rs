@@ -1064,7 +1064,15 @@ fn polkit_action(method: &str, parameters: &Value) -> Option<&'static str> {
         "SetPluginEnabled" | "SetMonitorEnabled" | "SetSystemSnapshots" => {
             names::POLKIT_PLUGINS_MANAGE
         }
-        "SetAppMode" | "SetDefaultMode" | "AnswerPrompt" => names::POLKIT_APPS_DECIDE,
+        // One answer, or one program's mode, is what a person at the screen
+        // does all day. The default for every program and an answer that
+        // stays ("always") are standing rules that anything running in the
+        // session could give itself, so they ask for the password.
+        "SetDefaultMode" => names::POLKIT_APPS_POLICY,
+        "AnswerPrompt" if parameters.get("scope").and_then(Value::as_str) == Some("always") => {
+            names::POLKIT_APPS_POLICY
+        }
+        "SetAppMode" | "AnswerPrompt" => names::POLKIT_APPS_DECIDE,
         "PlanChange" => names::POLKIT_PLAN,
         "ListProposals" => names::POLKIT_READ,
         "CreateProposal" => names::POLKIT_PROPOSALS_CREATE,
@@ -1651,6 +1659,32 @@ async fn undo_live_change(
 #[cfg(test)]
 mod applied_tests {
     use super::*;
+
+    /// A process of the active session holds `apps.decide` with no password:
+    /// it may answer one connection, but not give itself a standing rule.
+    #[test]
+    fn a_standing_rule_for_programs_needs_a_password_and_one_answer_does_not() {
+        let action = |method: &str, scope: &str| {
+            polkit_action(method, &json!({ "scope": scope, "mode": "allow" }))
+        };
+        assert_eq!(
+            action("SetDefaultMode", ""),
+            Some(names::POLKIT_APPS_POLICY)
+        );
+        assert_eq!(
+            action("AnswerPrompt", "always"),
+            Some(names::POLKIT_APPS_POLICY)
+        );
+        assert_eq!(
+            action("AnswerPrompt", "once"),
+            Some(names::POLKIT_APPS_DECIDE)
+        );
+        assert_eq!(
+            action("AnswerPrompt", "destination"),
+            Some(names::POLKIT_APPS_DECIDE)
+        );
+        assert_eq!(action("SetAppMode", ""), Some(names::POLKIT_APPS_DECIDE));
+    }
 
     #[test]
     fn a_non_ascii_expiry_does_not_panic() {

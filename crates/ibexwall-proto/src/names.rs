@@ -186,6 +186,9 @@ pub const POLKIT_PLAN: &str = "com.ibexwall.plan";
 pub const POLKIT_APPLY: &str = "com.ibexwall.apply";
 pub const POLKIT_ROLLBACK: &str = "com.ibexwall.rollback";
 pub const POLKIT_APPS_DECIDE: &str = "com.ibexwall.apps.decide";
+/// A rule that outlives the moment: the default for every program, or an
+/// answer that stays ("always").
+pub const POLKIT_APPS_POLICY: &str = "com.ibexwall.apps.policy";
 pub const POLKIT_PLUGINS_MANAGE: &str = "com.ibexwall.plugins.manage";
 pub const POLKIT_PROPOSALS_CREATE: &str = "com.ibexwall.proposals.create";
 pub const POLKIT_PROPOSALS_DECIDE: &str = "com.ibexwall.proposals.decide";
@@ -193,13 +196,14 @@ pub const POLKIT_POLICY_PROVIDER: &str = "com.ibexwall.policy.provider";
 pub const POLKIT_EXPORT: &str = "com.ibexwall.export";
 
 /// All polkit actions shipped by the daemon.
-pub fn polkit_actions() -> [&'static str; 10] {
+pub fn polkit_actions() -> [&'static str; 11] {
     [
         POLKIT_READ,
         POLKIT_PLAN,
         POLKIT_APPLY,
         POLKIT_ROLLBACK,
         POLKIT_APPS_DECIDE,
+        POLKIT_APPS_POLICY,
         POLKIT_PLUGINS_MANAGE,
         POLKIT_PROPOSALS_CREATE,
         POLKIT_PROPOSALS_DECIDE,
@@ -246,6 +250,30 @@ mod tests {
         let base = Path::new("/tmp/ibexwall-root");
         assert_eq!(path_under(base, "/etc/ibexwall"), base.join("etc/ibexwall"));
         assert_eq!(path_under(base, "etc/ibexwall"), base.join("etc/ibexwall"));
+    }
+
+    /// The daemon asks polkit about each action; one the policy file does not
+    /// declare is refused for everyone, and one declared with no password is
+    /// a hole: the file is what makes the list true.
+    #[test]
+    fn every_action_is_declared_in_the_shipped_policy() {
+        let policy = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../packaging/polkit/com.ibexwall.policy"),
+        )
+        .unwrap();
+        for action in polkit_actions() {
+            assert!(
+                policy.contains(&format!("<action id=\"{action}\">")),
+                "{action} is not in the policy file"
+            );
+        }
+        let policy_action = policy
+            .split("<action id=\"com.ibexwall.apps.policy\">")
+            .nth(1)
+            .and_then(|rest| rest.split("</action>").next())
+            .unwrap();
+        assert!(policy_action.contains("<allow_active>auth_admin_keep</allow_active>"));
     }
 
     #[test]

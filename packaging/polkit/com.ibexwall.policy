@@ -29,6 +29,10 @@
     <description>Answer an IbexWall application network prompt</description>
     <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
   </action>
+  <action id="com.ibexwall.apps.policy">
+    <description>Change the default or a standing network rule of IbexWall programs</description>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  </action>
   <action id="com.ibexwall.proposals.create">
     <description>Create IbexWall change proposals</description>
     <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>

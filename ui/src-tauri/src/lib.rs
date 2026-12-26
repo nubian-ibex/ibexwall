@@ -28,6 +28,10 @@ const ASKS_FOR_PASSWORD: &[&str] = &[
     "DecideProposal",
     "ImportState",
     "SetSystemSnapshots",
+    // The default for every program, and an answer that stays: standing
+    // rules, which the daemon asks the password for.
+    "SetDefaultMode",
+    "AnswerPrompt",
 ];
 
 async fn core(method: &str, mut parameters: Value) -> Result<Value, String> {
@@ -498,4 +502,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running the IbexWall app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The daemon asks for the password of a standing rule only when the call
+    /// says the person can be asked; without the flag the window would get an
+    /// error it cannot act on.
+    #[test]
+    fn the_calls_that_set_a_standing_rule_may_ask_for_the_password() {
+        for method in ["SetDefaultMode", "AnswerPrompt"] {
+            assert!(ASKS_FOR_PASSWORD.contains(&method), "{method}");
+        }
+    }
 }

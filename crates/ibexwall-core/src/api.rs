@@ -633,7 +633,7 @@ async fn dispatch(
             let rows = core
                 .state
                 .with_conn(|conn| crate::audit::tail(conn, limit))
-                .unwrap_or_default();
+                .map_err(internal)?;
             let entries: Vec<Value> = rows
                 .into_iter()
                 .map(|e| {
@@ -1170,9 +1170,12 @@ fn compliance_data(
         ibexwall_sys::RealClock.unix_now(),
         crate::compliance::STALE_AFTER_SECS,
     );
+    // An export that binds its evidence to a head it could not read would
+    // bind it to nothing: refuse.
     let audit_head = core
         .state
         .with_conn(crate::audit::head_hash)
+        .map_err(internal)?
         .unwrap_or_default();
     Ok((report, attestations, exceptions, audit_head))
 }

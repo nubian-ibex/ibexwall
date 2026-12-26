@@ -953,6 +953,24 @@ async fn a_change_whose_commit_cannot_be_recorded_is_undone_at_once() {
     assert_eq!(state, "rolled_back");
 }
 
+/// A log that cannot be read is not an empty one: the screen would show
+/// "nothing happened" over a damaged history.
+#[tokio::test]
+async fn an_audit_log_that_cannot_be_read_is_an_error_not_an_empty_list() {
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    // The table is made by its first use.
+    client
+        .call("com.ibexwall.Core.ListAudit", json!({}))
+        .await
+        .unwrap();
+    core.state
+        .with_conn(|conn| conn.execute_batch("ALTER TABLE audit_log RENAME COLUMN result TO gone;"))
+        .unwrap();
+    let outcome = client.call("com.ibexwall.Core.ListAudit", json!({})).await;
+    assert!(outcome.is_err(), "{outcome:?}");
+}
+
 #[tokio::test]
 async fn crash_recovery_rolls_back_interrupted_transactions() {
     if plugin_binary().is_none() {

@@ -241,12 +241,23 @@ pub fn ops_digest(ops: &[ibexwall_proto::Op]) -> String {
 }
 
 /// The head hash of the audit chain, for an export that binds evidence
-/// to the history. `None` when the chain is empty.
-pub fn head_hash(conn: &Connection) -> Option<String> {
-    conn.query_row("SELECT hash FROM audit_anchor WHERE id = 1", [], |row| {
-        row.get(0)
-    })
-    .ok()
+/// to the history. `None` when the chain is empty; a head that cannot be
+/// read is an error, never "no head".
+pub fn head_hash(conn: &Connection) -> Result<Option<String>> {
+    // The anchor is made by the first append.
+    let made: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_anchor')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !made {
+        return Ok(None);
+    }
+    Ok(conn
+        .query_row("SELECT hash FROM audit_anchor WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .optional()?)
 }
 
 #[cfg(test)]
@@ -265,6 +276,19 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn the_head_of_an_empty_chain_is_none_and_an_unreadable_one_is_an_error() {
+        let conn = conn();
+        // Nothing was ever appended: no anchor table, and that is not an error.
+        assert_eq!(head_hash(&conn).unwrap(), None);
+        let hash = append(&conn, "t", "a", "p", None, "d", "r").unwrap();
+        assert_eq!(head_hash(&conn).unwrap(), Some(hash));
+        // A head that cannot be read must not be exported as "no head".
+        conn.execute("UPDATE audit_anchor SET hash = x'00'", [])
+            .unwrap();
+        assert!(head_hash(&conn).is_err());
     }
 
     #[test]

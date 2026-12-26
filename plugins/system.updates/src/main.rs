@@ -51,6 +51,19 @@ impl Plugin for Updates {
     async fn plan(&self, _config: Value) -> Result<Vec<Op>, PluginError> {
         plan(&Sandbox::system())
     }
+
+    async fn verify(&self, _transaction: &str, ops: &[Op]) -> bool {
+        verify(&Sandbox::system(), ops)
+    }
+}
+
+/// Runs the check the plan was made to turn green: a file that was written
+/// but loses to a later one, or a timer that did not come on, fails here.
+pub fn verify(sandbox: &Sandbox, _ops: &[Op]) -> bool {
+    evaluate(sandbox, "")
+        .results
+        .iter()
+        .any(|r| r.id == "updates.automatic" && r.outcome == CheckOutcome::Pass)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -421,6 +434,24 @@ mod tests {
         assert!(
             matches!(&ops[1], Op::SystemdUnit { unit, action: UnitAction::Enable, .. } if unit == APT_TIMER)
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn verify_sees_a_later_file_that_turns_updates_back_off() {
+        let (root, sandbox) = tree(&[
+            UBUNTU,
+            ("/usr/bin/unattended-upgrade", ""),
+            (APT_DROP_IN, "APT::Periodic::Unattended-Upgrade \"1\";\n"),
+        ]);
+        let ops = plan(&sandbox).unwrap();
+        assert!(verify(&sandbox, &ops));
+        std::fs::write(
+            root.join("etc/apt/apt.conf.d/99-off"),
+            "APT::Periodic::Unattended-Upgrade \"0\";\n",
+        )
+        .unwrap();
+        assert!(!verify(&sandbox, &ops), "the written file loses to 99-off");
         std::fs::remove_dir_all(root).unwrap();
     }
 

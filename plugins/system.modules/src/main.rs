@@ -122,6 +122,22 @@ impl Plugin for Modules {
             .map_err(|e| PluginError::invalid("config", e.to_string()))?;
         plan(&Sandbox::system(), &config)
     }
+
+    async fn verify(&self, _transaction: &str, ops: &[Op]) -> bool {
+        verify(&Sandbox::system(), ops)
+    }
+}
+
+/// Reads the drop-in back: what the plan wrote is there, what it removed is
+/// not.
+pub fn verify(sandbox: &Sandbox, ops: &[Op]) -> bool {
+    ops.iter().all(|op| match op {
+        Op::FileWrite { path, content, .. } if path == DROP_IN => {
+            sandbox.read(DROP_IN).as_deref() == Some(content.as_str())
+        }
+        Op::FileRemove { path } if path == DROP_IN => !sandbox.exists(DROP_IN),
+        _ => true,
+    })
 }
 
 /// File system types served by the modules of a group.

@@ -57,6 +57,27 @@ impl Plugin for Mounts {
             .map_err(|e| PluginError::invalid("config", e.to_string()))?;
         plan(&Sandbox::system(), &config)
     }
+
+    async fn verify(&self, _transaction: &str, ops: &[Op]) -> bool {
+        verify(&Sandbox::system(), ops)
+    }
+}
+
+/// Runs the check of every mount the plan wrote a drop-in for.
+pub fn verify(sandbox: &Sandbox, ops: &[Op]) -> bool {
+    let report = evaluate(sandbox, "");
+    [("mounts.tmp", &TMP), ("mounts.shm", &SHM)]
+        .iter()
+        .filter(|(_, target)| {
+            ops.iter()
+                .any(|op| matches!(op, Op::FileWrite { path, .. } if path == target.drop_in))
+        })
+        .all(|(id, _)| {
+            report
+                .results
+                .iter()
+                .any(|r| r.id == *id && r.outcome == CheckOutcome::Pass)
+        })
 }
 
 struct Target {
@@ -185,13 +206,41 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
     CheckReport { results, findings }
 }
 
-fn drop_in(target: &Target, want: &[&str]) -> Op {
+/// The `size=` and `nr_inodes=` of the unit's own `Options=`, as written
+/// there. An `Options=` in a drop-in replaces the unit's whole line, so
+/// leaving them out would change how much /tmp can hold.
+fn kept_options(sandbox: &Sandbox, target: &Target) -> Vec<String> {
+    let unit = target
+        .drop_in
+        .rsplit('/')
+        .nth(1)
+        .and_then(|dir| dir.strip_suffix(".d"))
+        .unwrap_or_default();
+    for dir in ["/etc/systemd/system", "/usr/lib/systemd/system"] {
+        let Some(text) = sandbox.read(&format!("{dir}/{unit}")) else {
+            continue;
+        };
+        let Some(line) = text.lines().rev().find_map(|l| l.strip_prefix("Options=")) else {
+            continue;
+        };
+        return line
+            .split(',')
+            .filter(|o| o.starts_with("size=") || o.starts_with("nr_inodes="))
+            .map(str::to_string)
+            .collect();
+    }
+    Vec::new()
+}
+
+fn drop_in(sandbox: &Sandbox, target: &Target, want: &[&str]) -> Op {
+    let mut options = vec![target.base.to_string()];
+    options.extend(kept_options(sandbox, target));
+    options.extend(want.iter().map(|o| (*o).to_string()));
     Op::FileWrite {
         path: target.drop_in.into(),
         content: format!(
-            "# Managed by IbexWall (system.mounts). Takes effect at the next boot.\n[Mount]\nOptions={},{}\n",
-            target.base,
-            want.join(",")
+            "# Managed by IbexWall (system.mounts). Takes effect at the next boot.\n[Mount]\nOptions={}\n",
+            options.join(",")
         ),
         mode: "0644".into(),
         owner: "root".into(),
@@ -202,10 +251,10 @@ fn drop_in(target: &Target, want: &[&str]) -> Op {
 pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
     let mut ops = Vec::new();
     if tmp_is_ours_to_configure(sandbox) {
-        ops.push(drop_in(&TMP, &required(&TMP, config.tmp_noexec)));
+        ops.push(drop_in(sandbox, &TMP, &required(&TMP, config.tmp_noexec)));
     }
     if mount_options(sandbox, "/dev/shm").is_some() {
-        ops.push(drop_in(&SHM, &required(&SHM, false)));
+        ops.push(drop_in(sandbox, &SHM, &required(&SHM, false)));
     }
     if ops.is_empty() {
         return Err(PluginError::invalid(
@@ -342,6 +391,47 @@ mod tests {
             panic!()
         };
         assert!(content.contains("noexec"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_drop_in_keeps_the_size_and_inode_limits_of_the_units_own_options() {
+        let (root, sandbox) = tree(&[
+            ("/proc/mounts", LOOSE),
+            (
+                "/usr/lib/systemd/system/tmp.mount",
+                "[Mount]\nWhat=tmpfs\nOptions=mode=1777,strictatime,nosuid,nodev,size=50%%,nr_inodes=1m\n",
+            ),
+        ]);
+        let ops = plan(&sandbox, &Config::default()).unwrap();
+        let Op::FileWrite { content, .. } = &ops[0] else {
+            panic!()
+        };
+        // Options= in a drop-in replaces the unit's whole line.
+        assert!(
+            content.contains("size=50%%,nr_inodes=1m,nosuid,nodev\n"),
+            "{content}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn verify_wants_each_planned_mount_configured() {
+        let (root, sandbox) = tree(&[
+            ("/proc/mounts", LOOSE),
+            ("/usr/lib/systemd/system/tmp.mount", "[Mount]\n"),
+        ]);
+        let ops = plan(&sandbox, &Config::default()).unwrap();
+        assert!(!verify(&sandbox, &ops), "nothing was written yet");
+        for op in &ops {
+            let Op::FileWrite { path, content, .. } = op else {
+                panic!()
+            };
+            let full = root.join(path.trim_start_matches('/'));
+            std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+            std::fs::write(full, content).unwrap();
+        }
+        assert!(verify(&sandbox, &ops));
         std::fs::remove_dir_all(root).unwrap();
     }
 

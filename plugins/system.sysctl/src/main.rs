@@ -375,6 +375,19 @@ impl Plugin for Sysctl {
             .map_err(|e| PluginError::invalid("config", e.to_string()))?;
         plan(&Sandbox::system(), &config)
     }
+
+    async fn verify(&self, _transaction: &str, ops: &[Op]) -> bool {
+        verify(&Sandbox::system(), ops)
+    }
+}
+
+/// Reads every value the plan set back from the kernel: a write that was
+/// accepted but clamped, or undone by something else, is not applied.
+pub fn verify(sandbox: &Sandbox, ops: &[Op]) -> bool {
+    ops.iter().all(|op| match op {
+        Op::SysctlSet { key, value } => live(sandbox, key).as_deref() == Some(value.as_str()),
+        _ => true,
+    })
 }
 
 /// What the control was asked to do. Everything is opt-out-safe: keys
@@ -674,6 +687,23 @@ mod tests {
             !content.contains("not.a.known.key"),
             "only table keys are kept"
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn verify_reads_the_live_value_back() {
+        let (root, sandbox) = tree(&[("kernel.kptr_restrict", "0")]);
+        let ops = vec![Op::SysctlSet {
+            key: "kernel.kptr_restrict".into(),
+            value: "2".into(),
+        }];
+        assert!(!verify(&sandbox, &ops), "the kernel still says 0");
+        std::fs::write(
+            root.join(proc_sys_path("kernel.kptr_restrict").trim_start_matches('/')),
+            "2\n",
+        )
+        .unwrap();
+        assert!(verify(&sandbox, &ops));
         std::fs::remove_dir_all(root).unwrap();
     }
 

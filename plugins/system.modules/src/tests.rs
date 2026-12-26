@@ -155,3 +155,23 @@ fn a_group_that_a_mount_or_an_input_device_needs_is_refused_unless_confirmed() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn verify_rereads_the_drop_in_and_the_removal() {
+    let (root, sandbox) = tree(&[]);
+    let ops = plan(&sandbox, &config(&["net-protocols"], &[])).unwrap();
+    assert!(!verify(&sandbox, &ops), "the file is not there yet");
+    let full = root.join(DROP_IN.trim_start_matches('/'));
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    let Some(Op::FileWrite { content, .. }) = ops.first() else {
+        panic!()
+    };
+    std::fs::write(&full, content).unwrap();
+    assert!(verify(&sandbox, &ops));
+    // The unblock removes it: still there means it did not happen.
+    let remove = plan(&sandbox, &config(&[], &["net-protocols"])).unwrap();
+    assert!(!verify(&sandbox, &remove));
+    std::fs::remove_file(&full).unwrap();
+    assert!(verify(&sandbox, &remove));
+    std::fs::remove_dir_all(root).unwrap();
+}

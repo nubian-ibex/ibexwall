@@ -586,6 +586,183 @@ mod tests {
         std::fs::read_to_string(workspace().join("packaging").join(file)).unwrap()
     }
 
+    /// Runs `steps` with the package scripts sourced and every command that
+    /// could touch this machine replaced by a function that writes down what
+    /// it was asked, then returns that record. `setup` runs first.
+    fn run_scripts(name: &str, setup: &str, steps: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("ibx-scripts-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let driver = format!(
+            r#"
+T='{dir}'
+LOG="$T/log"; export LOG
+: > "$LOG"
+. '{scripts}'
+have_systemd() {{ return 0; }}
+systemctl() {{ echo "systemctl $*" >> "$LOG"; return 1; }}
+loginctl() {{ echo "1000 alice no active"; }}
+systemd-sysusers() {{ :; }}
+systemd-tmpfiles() {{ :; }}
+apparmor_load() {{ :; }}
+rm() {{
+    for a in "$@"; do
+        case $a in "$T"/*) command rm "$@"; return;; esac
+    done
+    echo "rm $*" >> "$LOG"
+}}
+sockets_list="$T/sockets.list"; echo ibexwalld.socket > "$sockets_list"
+ibexwalld_bin="$T/ibexwalld"
+printf '#!/bin/sh\necho "cleanup $*" >> "$LOG"\nexit "${{CLEANUP_EXIT:-0}}"\n' > "$ibexwalld_bin"
+chmod +x "$ibexwalld_bin"
+cleanup_marker="$T/cleanup.failed"
+{setup}
+{steps}
+"#,
+            dir = dir.display(),
+            scripts = workspace().join("packaging/scripts.sh").display(),
+        );
+        let output = Command::new("sh").arg("-c").arg(driver).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let log = std::fs::read_to_string(dir.join("log")).unwrap();
+        let marker = dir.join("cleanup.failed").exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        format!("{log}marker={}\n", if marker { "kept" } else { "none" })
+    }
+
+    fn restarts(log: &str, unit: &str) -> bool {
+        log.lines()
+            .any(|l| l.starts_with("systemctl try-restart") && l.contains(unit))
+    }
+
+    /// The resolver and the monitor kept the old binaries until the next boot.
+    #[test]
+    fn an_upgrade_restarts_every_service_that_runs_the_old_files() {
+        let log = run_scripts("upgrade", "", "post_upgrade");
+        for unit in [
+            "ibexwalld.service",
+            "ibexwall-dns.service",
+            "ibexwall-monitor.service",
+        ] {
+            assert!(restarts(&log, unit), "{unit} is not restarted:\n{log}");
+        }
+        assert!(restarts(&log, "ibexwall-plugin-*.service"), "{log}");
+        // The units of the other packages are theirs: they are not on the
+        // machine yet when this package's scripts run.
+        assert!(!log.contains("ibexwall-mcp"), "{log}");
+    }
+
+    #[test]
+    fn the_mcp_package_switches_on_restarts_and_stops_its_own_units() {
+        let install = run_scripts("mcp-install", "", "mcp_post_install");
+        assert!(
+            install.contains("systemctl enable --now ibexwall-mcp.path"),
+            "{install}"
+        );
+        let upgrade = run_scripts("mcp-upgrade", "", "mcp_post_upgrade");
+        assert!(restarts(&upgrade, "ibexwall-mcp.service"), "{upgrade}");
+        let removal = run_scripts("mcp-remove", "", "mcp_pre_remove");
+        assert!(
+            removal.contains("systemctl disable --now ibexwall-mcp.path"),
+            "{removal}"
+        );
+        assert!(
+            removal.contains("systemctl stop ibexwall-mcp.service"),
+            "{removal}"
+        );
+        // Removing the server is not removing the daemon: nothing is undone.
+        assert!(!removal.contains("cleanup"), "{removal}");
+    }
+
+    #[test]
+    fn the_desktop_package_restarts_and_stops_the_session_agents() {
+        let upgrade = run_scripts("desktop-upgrade", "", "desktop_post_upgrade");
+        assert!(
+            upgrade.contains(
+                "systemctl --user --machine=alice@.host try-restart ibexwall-agent.service"
+            ),
+            "{upgrade}"
+        );
+        let removal = run_scripts("desktop-remove", "", "desktop_pre_remove");
+        assert!(
+            removal.contains("systemctl --user --machine=alice@.host stop ibexwall-agent.service"),
+            "{removal}"
+        );
+    }
+
+    /// One failed removal must not make every later purge keep the data.
+    #[test]
+    fn a_removal_forgets_an_earlier_failed_cleanup() {
+        let earlier = "echo failed > \"$cleanup_marker\"";
+        let log = run_scripts("cleanup-ok", earlier, "pre_remove");
+        assert!(log.contains("cleanup --cleanup"), "{log}");
+        assert!(log.contains("marker=none"), "{log}");
+        let log = run_scripts(
+            "cleanup-failed",
+            "CLEANUP_EXIT=1; export CLEANUP_EXIT",
+            "pre_remove 2>/dev/null",
+        );
+        assert!(log.contains("marker=kept"), "{log}");
+    }
+
+    /// The assistant's plan decides whether the server runs; a file that
+    /// changes must never start a server the plan just turned off.
+    #[test]
+    fn the_settings_watcher_only_restarts_a_running_server() {
+        let unit = packaged("systemd/ibexwall-mcp-reload.service");
+        let exec: Vec<_> = unit
+            .lines()
+            .filter(|l| l.starts_with("ExecStart="))
+            .collect();
+        assert_eq!(
+            exec,
+            ["ExecStart=/usr/bin/systemctl try-restart ibexwall-mcp.service"]
+        );
+    }
+
+    /// The mcp and desktop packages own units the core package cannot touch,
+    /// so each carries the scripts for them in every format.
+    #[test]
+    fn the_mcp_and_desktop_packages_have_scripts_in_every_format() {
+        let spec = packaged("rpm/ibexwall.spec");
+        let rules = packaged("deb/debian/rules");
+        let pkgbuild = packaged("arch/PKGBUILD");
+        let aur = packaged("arch/aur/PKGBUILD.in");
+        let srcinfo = packaged("arch/aur/SRCINFO.in");
+        assert!(rules.contains("PACKAGES"), "the rules list the packages");
+        for (package, install, remove) in [
+            ("mcp", "mcp_post_install", "mcp_pre_remove"),
+            ("desktop", "desktop_post_upgrade", "desktop_pre_remove"),
+        ] {
+            assert!(spec.contains(&format!("%post {package}\n")), "{package}");
+            assert!(spec.contains(&format!("%preun {package}\n")), "{package}");
+            assert!(spec.contains(install) && spec.contains(remove), "{package}");
+            for script in ["postinst", "prerm"] {
+                let file = format!("deb/debian/ibexwall-{package}.{script}");
+                assert!(workspace().join("packaging").join(&file).exists(), "{file}");
+            }
+            let arch = format!("install=ibexwall-{package}.install");
+            assert!(pkgbuild.contains(&arch), "{arch}");
+            assert!(
+                workspace()
+                    .join(format!("packaging/arch/ibexwall-{package}.install"))
+                    .exists()
+            );
+            assert!(
+                aur.contains(&format!("install=ibexwall-{package}.install")),
+                "the AUR {package}"
+            );
+            assert!(
+                srcinfo.contains(&format!("install = ibexwall-{package}.install")),
+                "the AUR {package} .SRCINFO"
+            );
+        }
+    }
+
     #[test]
     fn a_stale_interface_bundle_is_detected() {
         let dir = std::env::temp_dir().join(format!("ibx-stale-{}", std::process::id()));

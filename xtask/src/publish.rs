@@ -28,6 +28,13 @@ const AUR_SOURCES: [(&str, &str); 3] = [
 ];
 
 /// `PKGBUILD` and `.SRCINFO` for a release, from its `SHA256SUMS`.
+/// The pacman scripts the AUR directory carries: one per package.
+const AUR_INSTALLS: [&str; 3] = [
+    "ibexwall.install",
+    "ibexwall-mcp.install",
+    "ibexwall-desktop.install",
+];
+
 fn render(version: &str, pkgrel: u32, sums: &str) -> Result<(String, String)> {
     // The version ends up in a shell script and in URLs.
     if version.is_empty() || !version.chars().all(|c| c.is_ascii_digit() || c == '.') {
@@ -85,10 +92,12 @@ pub fn aur(version: &str, pkgrel: u32, out: &Path) -> Result<()> {
     std::fs::create_dir_all(out)?;
     std::fs::write(out.join("PKGBUILD"), pkgbuild)?;
     std::fs::write(out.join(".SRCINFO"), srcinfo)?;
-    std::fs::copy(
-        workspace_root().join("packaging/arch/ibexwall.install"),
-        out.join("ibexwall.install"),
-    )?;
+    for install in AUR_INSTALLS {
+        std::fs::copy(
+            workspace_root().join("packaging/arch").join(install),
+            out.join(install),
+        )?;
+    }
     let shown: PathBuf = out.canonicalize()?;
     println!(
         "AUR directory for ibexwall-bin {version}-{pkgrel}: {}",
@@ -284,7 +293,13 @@ pub fn run_aur(vm: &Vm, workspace: &Path, install: &str) -> Result<()> {
     send(
         vm,
         &out,
-        &["PKGBUILD", ".SRCINFO", "ibexwall.install"],
+        &[
+            "PKGBUILD",
+            ".SRCINFO",
+            "ibexwall.install",
+            "ibexwall-mcp.install",
+            "ibexwall-desktop.install",
+        ],
         "ibx-aur.tar.gz",
     )?;
     suite(

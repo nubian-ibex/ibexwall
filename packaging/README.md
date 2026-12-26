@@ -84,8 +84,13 @@ All three formats run the same steps (`scripts.sh`, installed as
   every plugin's socket (a preset), and start them. The resolver, the
   connection monitor and the MCP server stay off until used. The desktop
   package's autostart entry starts the session agent at the next login.
-- upgrade: the same, then restart the daemon and the plugin services on the
-  new files; the changes already made, the history and the firewall stay.
+- upgrade: the same, then restart what is running on the new files (the
+  daemon, the plugin services, the resolver and the connection monitor); the
+  changes already made, the history and the firewall stay.
+- the MCP and desktop packages have scripts of their own, because their units
+  are not on the machine yet when the core package's scripts run: the first
+  switches on the settings watcher and restarts the server on an upgrade, the
+  second restarts the session agent of each logged in person.
 - removal: stop taking connections, run `ibexwalld --cleanup`, then stop and
   disable the units. Cleanup rolls back every change still in effect, newest
   first, through the snapshot each took (kernel settings, module blocks,

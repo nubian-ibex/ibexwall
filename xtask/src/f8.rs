@@ -434,7 +434,7 @@ echo "METRIC: a preset and a key were planned, applied, 0640 for the assistants 
 
 # Remote access on: the server answers to the key.
 planapply --set action=http --set enabled=true --set listen=127.0.0.1:8765 || exit 1
-# No manual restart: the path unit starts the server when mcp.toml changes.
+# No manual start: the plan that turned remote access on started the server.
 CA="--cacert /etc/ibexwall/mcp/tls.crt"
 for i in $(seq 1 20); do curl -s $CA -o /dev/null https://localhost:8765/mcp && break; sleep 1; done
 code() {{ curl -s $CA -o /dev/null -w '%{{http_code}}' -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{{"jsonrpc":"2.0","id":1,"method":"ping"}}' https://localhost:8765/mcp; }}

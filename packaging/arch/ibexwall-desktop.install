@@ -1,0 +1,10 @@
+# shellcheck shell=sh disable=SC1091
+post_upgrade() {
+    . /usr/lib/ibexwall/package-scripts.sh
+    desktop_post_upgrade
+}
+
+pre_remove() {
+    . /usr/lib/ibexwall/package-scripts.sh
+    desktop_pre_remove
+}

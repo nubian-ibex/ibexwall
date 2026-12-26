@@ -42,11 +42,13 @@ package_ibexwall-desktop() {
     pkgdesc='IbexWall desktop app and session agent'
     depends=("ibexwall=$pkgver-$pkgrel" webkit2gtk-4.1 gtk3)
     optdepends=('libayatana-appindicator: tray icon')
+    install=ibexwall-desktop.install
     _from_stage ibexwall-desktop
 }
 
 package_ibexwall-mcp() {
     pkgdesc='IbexWall MCP server for AI assistants'
     depends=("ibexwall=$pkgver-$pkgrel")
+    install=ibexwall-mcp.install
     _from_stage ibexwall-mcp
 }

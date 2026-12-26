@@ -32,6 +32,7 @@ pkgname = ibexwall-bin
 
 pkgname = ibexwall-desktop-bin
 	pkgdesc = IbexWall desktop app and session agent
+	install = ibexwall-desktop.install
 	depends = ibexwall-bin=@VERSION@-@PKGREL@
 	depends = webkit2gtk-4.1
 	depends = gtk3
@@ -41,6 +42,7 @@ pkgname = ibexwall-desktop-bin
 
 pkgname = ibexwall-mcp-bin
 	pkgdesc = IbexWall MCP server for AI assistants
+	install = ibexwall-mcp.install
 	depends = ibexwall-bin=@VERSION@-@PKGREL@
 	provides = ibexwall-mcp=@VERSION@
 	conflicts = ibexwall-mcp

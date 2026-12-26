@@ -119,7 +119,7 @@ deb)
 arch)
   sudo pacman -Sy --noconfirm --needed fakeroot binutils >/dev/null
   for r in 1 2; do
-    rm -rf pkg$r && mkdir pkg$r && cp packaging/arch/PKGBUILD packaging/arch/ibexwall.install pkg$r/
+    rm -rf pkg$r && mkdir pkg$r && cp packaging/arch/PKGBUILD packaging/arch/*.install pkg$r/
     sed -i "s/^pkgrel=1/pkgrel=$r/" pkg$r/PKGBUILD
     (cd pkg$r && IBEXWALL_STAGE=/tmp/ibx/stage PKGDEST=/tmp/ibx/out$r makepkg -f --nodeps --skipinteg --nocheck >/tmp/ibx/makepkg-$r.log 2>&1) || { tail -30 /tmp/ibx/makepkg-$r.log; exit 1; }
   done

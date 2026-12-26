@@ -45,6 +45,7 @@ package_ibexwall-desktop-bin() {
     optdepends=('libayatana-appindicator: tray icon')
     provides=("ibexwall-desktop=$pkgver")
     conflicts=(ibexwall-desktop)
+    install=ibexwall-desktop.install
     _repack ibexwall-desktop
 }
 
@@ -53,5 +54,6 @@ package_ibexwall-mcp-bin() {
     depends=("ibexwall-bin=$pkgver-$pkgrel")
     provides=("ibexwall-mcp=$pkgver")
     conflicts=(ibexwall-mcp)
+    install=ibexwall-mcp.install
     _repack ibexwall-mcp
 }

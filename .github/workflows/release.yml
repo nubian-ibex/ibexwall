@@ -156,7 +156,7 @@ jobs:
           # makepkg refuses to run as root.
           useradd -m builder
           mkdir -p /tmp/pkg /tmp/out
-          cp packaging/arch/PKGBUILD packaging/arch/ibexwall.install /tmp/pkg/
+          cp packaging/arch/PKGBUILD packaging/arch/*.install /tmp/pkg/
           chown -R builder /tmp/pkg /tmp/out /tmp/s
           # --skipinteg is a no-op today: the PKGBUILD has no source=() to check,
           # the files come from the staged tree whose checksums the release signs.

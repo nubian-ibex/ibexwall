@@ -133,6 +133,39 @@ install -Dm644 %{selinux_src}/ibexwall.pp %{buildroot}%{_datadir}/selinux/packag
 . /usr/lib/ibexwall/package-scripts.sh
 post_install
 
+%post mcp
+. /usr/lib/ibexwall/package-scripts.sh
+# $1 is how many copies are installed: 1 a fresh install, 2 an upgrade. The
+# old package had no scriptlets, so the upgrade is told apart here.
+if [ "$1" -ge 2 ]; then
+    mcp_post_upgrade
+else
+    mcp_post_install
+fi
+
+%preun mcp
+if [ "$1" -eq 0 ]; then
+    . /usr/lib/ibexwall/package-scripts.sh
+    mcp_pre_remove
+fi
+
+%postun mcp
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || :
+fi
+
+%post desktop
+if [ "$1" -ge 2 ]; then
+    . /usr/lib/ibexwall/package-scripts.sh
+    desktop_post_upgrade
+fi
+
+%preun desktop
+if [ "$1" -eq 0 ]; then
+    . /usr/lib/ibexwall/package-scripts.sh
+    desktop_pre_remove
+fi
+
 %post selinux
 . /usr/lib/ibexwall/package-scripts.sh
 %selinux_modules_install %{_datadir}/selinux/packages/ibexwall.pp

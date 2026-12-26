@@ -13,10 +13,19 @@
 #                   no package, then stop and disable its units
 #   post_remove     the unit files are gone: tell systemd
 #
+# The mcp and desktop packages own units the core package's scripts cannot
+# reach (they are not on the machine yet when those run), so each has its own:
+#
+#   mcp_post_install, mcp_post_upgrade, mcp_pre_remove
+#   desktop_post_upgrade, desktop_pre_remove
+#
 # Nothing here ever fails the package operation: a step that cannot run (no
 # systemd in a chroot or a container build) is skipped.
 
 sockets_list=/usr/lib/ibexwall/sockets.list
+ibexwalld_bin=/usr/bin/ibexwalld
+# Written when a removal could not undo everything; a purge then keeps the data.
+cleanup_marker=/var/lib/ibexwall/cleanup.failed
 was_enabled=no
 
 have_systemd() {
@@ -43,8 +52,6 @@ post_install() {
             systemctl preset $(cat "$sockets_list") >/dev/null 2>&1 || true
             systemctl start $(cat "$sockets_list") >/dev/null 2>&1 || true
         }
-        # Watches mcp.toml: remote access starts when the settings turn it on.
-        systemctl enable --now ibexwall-mcp.path >/dev/null 2>&1 || true
         # The connection monitor runs by default on a fresh install. Later
         # it follows the person's choice. Versions before 0.2 recorded no
         # choice, so an upgrade that finds none keeps what systemd has: a
@@ -65,9 +72,11 @@ post_upgrade() {
     fi
     post_install
     if have_systemd; then
-        # The sockets keep listening; the services start again on the new
-        # binaries the next time something connects.
-        systemctl try-restart ibexwalld.service ibexwall-mcp.service >/dev/null 2>&1 || true
+        # The sockets keep listening; the daemon starts again on the new
+        # binaries the next time something connects. The resolver and the
+        # monitor are long running and would keep the old binaries until the
+        # next boot: only the ones running are restarted.
+        systemctl try-restart ibexwalld.service ibexwall-dns.service ibexwall-monitor.service >/dev/null 2>&1 || true
         systemctl try-restart 'ibexwall-plugin-*.service' >/dev/null 2>&1 || true
     fi
 }
@@ -85,12 +94,14 @@ pre_remove() {
         rm -f /var/lib/clamav/ibexwall-av-scan.log
         # Stop taking connections, then undo, then stop the rest.
         systemctl stop ibexwalld.socket ibexwalld.service >/dev/null 2>&1 || true
-        if [ -x /usr/bin/ibexwalld ]; then
-            if ! /usr/bin/ibexwalld --cleanup; then
+        if [ -x "$ibexwalld_bin" ]; then
+            # An earlier removal's failure says nothing about this one.
+            rm -f "$cleanup_marker"
+            if ! "$ibexwalld_bin" --cleanup; then
                 echo "ibexwall: some changes could not be undone; the message above says which" >&2
                 # A purge must then keep the snapshots and the audit trail
                 # that a later rollback needs.
-                : >/var/lib/ibexwall/cleanup.failed 2>/dev/null || true
+                : >"$cleanup_marker" 2>/dev/null || true
             fi
         fi
         # shellcheck disable=SC2046
@@ -106,6 +117,52 @@ post_remove() {
     if have_systemd; then
         systemctl daemon-reload >/dev/null 2>&1 || true
     fi
+}
+
+# The MCP server's package. The server stays off until the settings turn
+# remote access on; its watcher is what notices that.
+mcp_post_install() {
+    have_systemd || return 0
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    # Watches mcp.toml: the server restarts when the access settings change.
+    systemctl enable --now ibexwall-mcp.path >/dev/null 2>&1 || true
+}
+
+mcp_post_upgrade() {
+    mcp_post_install
+    have_systemd || return 0
+    systemctl try-restart ibexwall-mcp.service >/dev/null 2>&1 || true
+}
+
+# Only the server and its watcher: the daemon and what it changed are the
+# core package's, and stay.
+mcp_pre_remove() {
+    have_systemd || return 0
+    # The watcher first, or it starts the server again as it stops.
+    systemctl disable --now ibexwall-mcp.path >/dev/null 2>&1 || true
+    systemctl stop ibexwall-mcp.service >/dev/null 2>&1 || true
+    # The enable link survives a disable that raced with a unit file going
+    # away; it is ours, so make sure.
+    rm -f /etc/systemd/system/multi-user.target.wants/ibexwall-mcp.path
+}
+
+# The desktop package. The session agent is a user unit of each person logged
+# in, so a script that runs as root reaches it through that person's manager.
+desktop_agents() {
+    have_systemd || return 0
+    loginctl list-users --no-legend 2>/dev/null | while read -r _ user _; do
+        systemctl --user --machine="$user@.host" "$1" ibexwall-agent.service >/dev/null 2>&1 || true
+    done
+}
+
+# The agent keeps the old binary until it restarts; it asks for the window
+# again when the next held connection needs it.
+desktop_post_upgrade() {
+    desktop_agents try-restart
+}
+
+desktop_pre_remove() {
+    desktop_agents stop
 }
 
 # What a purge removes: the user's data, kept until now (state, audit chain,

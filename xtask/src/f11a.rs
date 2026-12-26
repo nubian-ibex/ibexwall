@@ -63,7 +63,7 @@ deb)
   ;;
 arch)
   sudo pacman -Sy --noconfirm --needed fakeroot binutils >/dev/null
-  rm -rf pkg1 && mkdir pkg1 && cp packaging/arch/PKGBUILD packaging/arch/ibexwall.install pkg1/
+  rm -rf pkg1 && mkdir pkg1 && cp packaging/arch/PKGBUILD packaging/arch/*.install pkg1/
   (cd pkg1 && IBEXWALL_STAGE=/tmp/ibx/stage PKGDEST=/tmp/ibx/out1 makepkg -f --nodeps --skipinteg --nocheck >/tmp/ibx/makepkg.log 2>&1) || { tail -30 /tmp/ibx/makepkg.log; exit 1; }
   ;;
 esac

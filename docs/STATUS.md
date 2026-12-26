@@ -3,9 +3,36 @@
 
 # STATUS
 
-Last updated: 2026-11-28 (0.8.0 published)
+Last updated: 2026-12-26 (0.9.1 published; v0.10 in progress, nothing pushed)
 
 ## Current phase
+
+**v0.10 "act on what it shows"**, plan in `docs/plans/v0.10-act-on-what-it-shows.md`,
+on branch `v0.8.0-dev`, all commits signed and local. Done so far:
+
+- W3 security, W1 and W2 screens, W4 monitor: chunk resend, IPv6-mapped
+  addresses, an apps cap, policy builds that skip and report the rules the
+  kernel cannot hold, the loader seeding EXES from `/proc`.
+- W5 packages: the mcp and desktop packages have their own scripts in rpm,
+  deb and pacman; an upgrade restarts the resolver and monitor; `verify` in
+  sysctl, updates, modules and mounts rereads the real state.
+- W6 engine: a change that cannot be snapshotted is closed, one that cannot
+  be recorded is undone at once, an unreadable audit log is an error, events,
+  restore points and proposals are bounded, the monitor choice is written
+  before the unit moves, `RunChecks` no longer adds an audit row, and a
+  bundle bound to a sandbox root never reaches the real systemd.
+- Found by the matrix: the OpenSCAP plugin could not plan or read its report
+  on Fedora 45, where the data stream is 22 MB and the report 15 MB, past
+  the 8 MiB read limit. Fixed (`Sandbox::file_contains`, `read_up_to`).
+- `cargo xtask vm-test --phase f10` passes on Fedora, Debian, Ubuntu 24.04,
+  Ubuntu 26.04, Arch and openSUSE with these changes.
+
+Not verified: f6 and the desktop phase on the six distros, whether dnf5 reads
+`automatic.d` (needs a Fedora VM), the rpm spec and the deb and arch builds
+outside f10, the UI in Tauri, the `/proc` seeding against a real `/proc`.
+Still to do: the eBPF items of W4 (pid table with delete on exit and copy on
+fork, ask flow id from the flow, unconnected UDP, mark rewrite, merged-usr
+aliases, loader error line), W7, the CHANGELOG entry, the release.
 
 **Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):

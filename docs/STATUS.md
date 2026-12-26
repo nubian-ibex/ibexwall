@@ -24,11 +24,12 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
 - Found by the matrix: the OpenSCAP plugin could not plan or read its report
   on Fedora 45, where the data stream is 22 MB and the report 15 MB, past
   the 8 MiB read limit. Fixed (`Sandbox::file_contains`, `read_up_to`).
-- `cargo xtask vm-test --phase f10` and `--phase f6` pass on Fedora, Debian,
-  Ubuntu 24.04, Ubuntu 26.04, Arch and openSUSE with these changes (f6: 11
-  scenarios on each, so the monitor changes run on six kernels).
+- `cargo xtask vm-test --phase f10`, `f6` and `desktop` pass on Fedora,
+  Debian, Ubuntu 24.04, Ubuntu 26.04, Arch and openSUSE with these changes
+  (f6: 11 scenarios on each, so the monitor changes run on six kernels;
+  desktop: 13 on each).
 
-Not verified: the desktop phase on the six distros, whether dnf5 reads
+Not verified: whether dnf5 reads
 `automatic.d` (needs a Fedora VM), the rpm spec and the deb and arch builds
 outside f10, the UI in Tauri, the `/proc` seeding against a real `/proc`.
 Still to do: the eBPF items of W4 (pid table with delete on exit and copy on

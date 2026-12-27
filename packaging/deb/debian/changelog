@@ -1,3 +1,11 @@
+ibexwall (0.10.0) unstable; urgency=medium
+
+  * The 0.10.0 release: the fix next to each failing check, traffic and
+    per-program control that hold, packages and tests on openSUSE Leap 16;
+    see CHANGELOG.md.
+
+ -- Nubian Ibex <maintainers@nubian-ibex.invalid>  Sun, 27 Dec 2026 18:00:00 +0000
+
 ibexwall (0.9.1) unstable; urgency=medium
 
   * Remote access to the assistant server starts and follows its settings;

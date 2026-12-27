@@ -6,7 +6,7 @@
 Versions follow [Semantic Versioning](https://semver.org). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## 0.10.0 - 2026-12-27
 
 ### Added
 
@@ -89,6 +89,9 @@ Versions follow [Semantic Versioning](https://semver.org). The format follows
 - The packet queue drops anything not sent by the kernel, and a plugin reads
   regular files only (a link to `/dev/zero` hung `system.ssh`, and a link to
   any file made its lock-out guard believe a key existed).
+- zbus is updated to 6.9.0 for RUSTSEC-2026-0724: before it, one D-Bus
+  message with an unknown header field cut the daemon, the MCP server or
+  the desktop agent off from the bus.
 
 ## 0.9.1 - 2026-12-09
 

@@ -46,7 +46,12 @@ s = socket.socket(); s.settimeout(3)
 try: s.connect(('192.0.2.1', $1))
 except Exception: sys.exit(1)"
 }
-serve() { sudo sh -c "nohup python3 -m http.server $1 --bind 0.0.0.0 >/dev/null 2>&1 & echo \$! >> /tmp/servers.pid"; sleep 1; }
+serve() {
+  sudo sh -c "nohup python3 -m http.server $1 --bind 0.0.0.0 >/dev/null 2>&1 & echo \$! >> /tmp/servers.pid"
+  # A cold Python on a small image needs more than a second to listen.
+  for i in $(seq 1 40); do ss -ltn | grep -q ":$1 " && return 0; sleep 0.5; done
+  echo "the server on $1 never listened" >&2; return 1
+}
 unserve() { [ -f /tmp/servers.pid ] && sudo kill $(cat /tmp/servers.pid) 2>/dev/null || true; sudo rm -f /tmp/servers.pid; }
 # plan, apply and (if asked) confirm; prints the transaction id
 tx_apply() {
@@ -272,10 +277,10 @@ if [ ! -x /usr/bin/firewall-cmd ] && [ ! -x /usr/sbin/ufw ]; then
   [ "$(foreign_rules)" = "$FOREIGN" ] || { echo "DOCKER'S TABLES CHANGED"; exit 1; }
   # Not "another computer": the bridge is trusted, so a container can reach
   # a host service the firewall would refuse from outside.
-  sudo sh -c "nohup python3 -m http.server 8080 --bind 0.0.0.0 >/dev/null 2>&1 & echo \$! > /tmp/h8080.pid"; sleep 1
+  serve 8080
   sudo docker exec web wget -q -T 4 -O /dev/null http://$GW:8080/ || { echo "CONTAINER CANNOT REACH THE HOST"; exit 1; }
   if peer_can 8080; then echo "8080 REACHABLE FROM OUTSIDE"; exit 1; fi
-  sudo kill $(cat /tmp/h8080.pid) 2>/dev/null || true
+  unserve
   sudo ibexctl rollback "$TX" --json >/dev/null
   docker_ok
   [ "$(foreign_rules)" = "$FOREIGN" ] || { echo "DOCKER'S TABLES CHANGED AFTER ROLLBACK"; exit 1; }

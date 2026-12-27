@@ -3,7 +3,7 @@
 
 # STATUS
 
-Last updated: 2026-12-27 (0.9.1 published; v0.10 in progress, nothing pushed)
+Last updated: 2026-12-27 (0.9.1 published; v0.10 in progress, W7 on openSUSE done, nothing pushed)
 
 ## Current phase
 
@@ -35,9 +35,10 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   Debian, Ubuntu 24.04, Ubuntu 26.04, Arch and openSUSE with these changes
   (f6: 11 scenarios on each, so the monitor changes run on six kernels;
   desktop: 13 on each).
-- W7, openSUSE: `f3`, `f4`, `f5`, `audit` and `snapshots` now run and pass on
-  Leap 16.0 (16, all, all, 13 and all scenarios). They first failed, for four
-  reasons. The harness installed packages with dnf, apt and pacman only
+- W7, openSUSE: every phase now runs and passes on Leap 16.0 (`f0` to `f11b`,
+  `dns-nm`, `desktop`, `audit`, `snapshots`). `f3`, `f4`, `f5`, `audit` and
+  `snapshots` came first (16, all, all, 13 and all scenarios), and failed for
+  four reasons. The harness installed packages with dnf, apt and pacman only
   (zypper added). Two were product defects found on the way: `net.dns` could
   not see a running dnscrypt-proxy because openSUSE keeps its configuration at
   `root:dnscrypt` 0750 and the plugin runs as its own user (it is now found
@@ -47,6 +48,33 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   the manifest lets the sandbox see it). The fourth was a race in the `f5`
   test server that made `p4` fail and leave a firewall change behind, which
   failed `p1` and `p2` after it.
+- The rest of the phases (`f7`, `f9`, `f11a`, `dns-nm`) found three more
+  defects, each fixed with a test that failed first. They are one class: Leap
+  16 keeps the vendor files under `/usr/etc` and makes the `/etc` one only when
+  somebody edits it, so `net.nts` (chrony.conf and chrony.d), `system.posture`
+  (sudoers) and `system.accounts` (login.defs, sudoers) saw nothing, as
+  `system.ssh` had. `Sandbox::config_path` returns the `/etc` file, else the
+  `/usr/etc` one. The third: the open-ports scan left an empty report
+  because nmap's SELinux domain on openSUSE cannot write a descriptor it
+  inherits for a file under `/var/lib` (a systemd `truncate:` or `append:`
+  output and a shell redirect all came out empty); the unit now pipes nmap
+  into `cat`. `f11a` `c2` was a stale test that expected 26 controls and had
+  failed on every distro since the Baseline became 24 (it reads the profile's
+  own counts now); `f7` `m3a` assumed no finding at all without Lynis, which
+  Fedora's own `audit.auditd` contradicts (it looks at `audit.lynis` only).
+- The `distros` list of the manifests names openSUSE for every plugin whose
+  phases pass there, except `system.updates` and `vuln.cves`, and a test in
+  `ibexwall-proto` fails on an unknown or repeated system or a matrix
+  distribution left out without a reason (ADR-0056, option C).
+- The hardening item that turns off unprivileged user namespaces now warns
+  about systemd services too (`PrivateUsers=`: colord and upower failed at boot
+  with it applied on the openSUSE VM), in the catalog, the sysctl plugin and
+  the docs, in five languages.
+- ADRs 0055 to 0057 are written and proposed, none implemented: the program
+  identity in the kernel (path or `(dev, inode)`; a spike on three distros
+  comes first), what to do with the `distros` field (C is done, the notice of
+  B is open) and the traffic of accepted connections and loopback. Each ends
+  with the decision it needs from the maintainer.
 - `system.updates` and `vuln.cves` now say why they are not applicable
   (openSUSE, and Arch without `arch-audit`): an information note naming the
   distribution, with the install command where there is one.
@@ -59,34 +87,37 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   it is no longer needed. `rpm-build`, `selinux-policy-devel` and `make` were
   installed there to build the packages.
 
-Found and not changed: the hardening item that turns off unprivileged user
-namespaces warns about Flatpak, browsers and rootless containers but not
-about system services; on that VM, with it applied, `colord`, `upower` and
-`irqbalance` fail at boot ("Failed to set up user namespacing: No space left
-on device"). `system.accounts` and `net.firewall` also read only
-`/etc/ssh/sshd_config`. The `distros` list in the manifests is not enforced
-and has no openSUSE. The Flatcar VM (172.22.2.105) does not answer ssh, so the
-`audit` phase got its busybox image from the local docker daemon. One `#DF`
-guest panic (environmental) hit `f3` on the first run, in `d9`; it passed on
-the rerun.
+Found and not changed: `system.accounts` (`file_perms`) and `net.firewall`
+still read only the `/etc` file where the distribution keeps one under
+`/usr/etc`. The Flatcar VM (172.22.2.105) does not answer ssh, so the `audit`
+phase got its busybox image from the local docker daemon. Guest `#DF` panics
+(environmental) hit `f3` once.
 
-Not verified: `f10`, `f6` and `desktop` were not rerun after the last
-changes (the ssh manifest and the net.dns proxy), the openSUSE phases ran on
-Leap 16.0 and the real VM is 16.1, the new notes in the Tauri UI, the loader's refusal notice on a real kernel (only the core's
-end of it is tested), the Ask broker change on more than Fedora (it is plain
-userspace), and whether dnf5 reads
-`automatic.d` (needs a Fedora VM), the rpm spec and the deb and arch builds
-outside f10, the UI in Tauri, the `/proc` seeding against a real `/proc`.
-Seen once and not reproduced: `f6` scenario `m4` on Fedora ended with the
-ssh status 255 (not the scenario's own failure) with the VM healthy; the same
-code passed on the rerun and on the other five distros.
+Verified in this stretch: `f10`, `f7`, `f9`, `f3` and `f11a` on Fedora,
+Debian, Ubuntu 24.04, Ubuntu 26.04 and Arch (with `f7` on Fedora rerun after
+the `m3a` fix), and `f6` (11 scenarios) and `desktop` (13) on all six. On
+openSUSE, `f7`, `f9`, `f10`, `f3`, `f11a`, `f6` and `desktop` after the last
+product change, and `f0`, `f1`, `f2`, `f8`, `f11b` and `dns-nm` before the `/usr/etc`
+and nmap changes, and were not rerun after them.
+
+Not verified: the openSUSE phases ran on Leap 16.0 and the real VM is 16.1;
+`device.usb` and `system.firmware` pass on the "does not apply" path in a
+virtual machine, so their openSUSE entry rests on that; the new notes in the
+Tauri UI, the loader's refusal notice on a real kernel (only the core's end of
+it is tested), the Ask broker change on more than Fedora (it is plain
+userspace), whether dnf5 reads `automatic.d` (needs a Fedora VM), the rpm spec
+and the deb and arch builds outside f10, the `/proc` seeding against a real
+`/proc`. Seen once and not reproduced: `f6` scenario `m4` on Fedora ended with
+the ssh status 255 (not the scenario's own failure) with the VM healthy; the
+same code passed on the rerun and on the other five distros.
 
 Still to do: Ask for UDP that never connects (the sendmsg hook does not mark;
 whether `bpf_setsockopt` is allowed there needs a kernel experiment), an
 answer line that names the pid and cgroup so two flows waiting under one id
-are told apart, the rest of W7 (AUR and COPR need the maintainer's accounts; a
-resolved program identity and enforcing `distros` each need an ADR), the
-CHANGELOG entry, the release.
+are told apart, the rest of W7 (AUR and COPR need the maintainer's accounts and are
+deferred; ADRs 0055 to 0057 need decisions before any of them is built), the
+release. The CHANGELOG has its Unreleased entry. The docs reference is
+regenerated and committed in `ibexwall-docs` but not deployed.
 
 **Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):

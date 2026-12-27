@@ -307,7 +307,9 @@ sudo ibexctl plugins enable system.audit >/dev/null
 # Not installed: nothing to integrate with, and nothing is reported.
 if ! sudo sh -c 'command -v lynis' >/dev/null; then
   sudo ibexctl check system.audit --json > /tmp/audit0.json 2>&1 || true
-  python3 -c 'import json; d=json.load(open("/tmp/audit0.json")); assert d.get("findings") == [], d' || {{ echo "FINDINGS WITHOUT LYNIS: $(cat /tmp/audit0.json)"; exit 1; }}
+  # Nothing of Lynis's is claimed. The plugin's own checks (auditd, on a
+  # machine that has it installed and stopped) are findings of their own.
+  python3 -c 'import json; d=json.load(open("/tmp/audit0.json")); assert not [f for f in d.get("findings", []) if f["id"].startswith("audit.lynis")], d' || {{ echo "LYNIS FINDINGS WITHOUT LYNIS: $(cat /tmp/audit0.json)"; exit 1; }}
   if command -v dnf >/dev/null; then sudo dnf install -y -q lynis
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lynis
   elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install lynis

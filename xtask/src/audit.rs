@@ -27,7 +27,7 @@ apply_keep() {
 }
 pkg() {
   case $FAM in
-  rpm) sudo dnf install -y -q "$@" >/tmp/pkg.log 2>&1 ;;
+  rpm) if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install "$@"; else sudo dnf install -y -q "$@"; fi >/tmp/pkg.log 2>&1 ;;
   # The image's package lists can be stale or absent; install after an
   # update or the failure only shows up two scenarios later.
   deb) { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends "$@"; } >>/tmp/pkg.log 2>&1 || { echo "PKG FAILED ($*)"; tail -8 /tmp/pkg.log; return 1; } ;;
@@ -261,7 +261,8 @@ check() {
   [ "$got" = "$2" ] || { echo "$1: EXPECTED $2, GOT $got"; cat /tmp/ssh-try.out; sudo ausearch -m avc -ts recent 2>/dev/null | tail -5; exit 1; }
 }
 check "no key anywhere" refused
-sudo useradd -m -s "$(command -v nologin)" ibxssh
+# /usr/sbin is not on a normal user's PATH on openSUSE.
+sudo useradd -m -s "$(command -v nologin || echo /usr/sbin/nologin)" ibxssh
 put /home/ibxssh ibxssh "$(cat /tmp/ibx-key.pub)"
 check "a key of an account that cannot sign in" refused
 sudo usermod -s /bin/bash ibxssh

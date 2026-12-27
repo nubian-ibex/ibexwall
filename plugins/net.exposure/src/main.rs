@@ -122,13 +122,16 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
             "too many local addresses to scan",
         ));
     }
+    // nmap writes its XML to standard output, and `cat` puts it in the state
+    // directory. nmap runs in an SELinux domain of its own on Fedora and
+    // openSUSE that may not open files there itself, and on openSUSE not even
+    // write a file descriptor it inherits (a systemd `truncate:` or `append:`
+    // report, or a shell redirect, came out empty); a pipe it may use. The
+    // addresses are numeric, so the command holds nothing to quote.
     let commands = vec![format!(
-        "-{NMAP} -sT -Pn -n --open -p- -T4 -oX - {}",
+        "-/bin/sh -c \"{NMAP} -sT -Pn -n --open -p- -T4 -oX - {} | /usr/bin/cat > {XML}\"",
         targets.join(" ")
     )];
-    // nmap writes its XML to standard output and systemd puts that in the
-    // state directory: on Fedora nmap runs in an SELinux domain that may not
-    // open files there itself.
     let unit = service_unit(&Service {
         plugin: ID,
         description: "IbexWall open-ports scan of this computer",
@@ -141,11 +144,7 @@ pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> 
         // refused under NoNewPrivileges. The unit is still a read-only system
         // with no writable path but its own state directory.
         no_new_privileges: false,
-    })
-    .replace(
-        "Type=oneshot\n",
-        &format!("Type=oneshot\nStandardOutput=truncate:{XML}\n"),
-    );
+    });
     let file = |path: &str, content: String| Op::FileWrite {
         path: path.into(),
         content,

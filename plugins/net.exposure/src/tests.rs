@@ -77,8 +77,7 @@ fn the_command_holds_only_those_addresses_and_there_is_nowhere_to_name_another()
         panic!("{ops:?}")
     };
     assert!(
-        content.contains("-oX - 127.0.0.1 192.168.1.5\n")
-            && content.contains("StandardOutput=truncate:/var/lib/ibexwall/exposure/nmap.xml\n"),
+        content.contains("-oX - 127.0.0.1 192.168.1.5 | "),
         "{content}"
     );
     assert!(content.contains("-sT -Pn -n --open"));
@@ -95,6 +94,29 @@ fn the_command_holds_only_those_addresses_and_there_is_nowhere_to_name_another()
         )
         .is_err()
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn the_report_reaches_its_file_through_a_pipe_nmap_may_inherit() {
+    // On openSUSE nmap runs in an SELinux domain that may not write a file
+    // systemd (or a shell redirect) opened for it under /var/lib: the
+    // descriptor is swapped for /dev/null at exec and the report comes out
+    // empty, whether it was opened with truncate or append. A pipe is
+    // inherited, and `cat` writes the file from the unit's own domain.
+    let (root, sandbox) = tree(&[(NMAP, ""), ("/proc/net/fib_trie", FIB)]);
+    let ops = plan(&sandbox, &scan()).unwrap();
+    let Op::FileWrite { content, .. } = &ops[1] else {
+        panic!("{ops:?}")
+    };
+    assert!(
+        content.contains(
+            "ExecStart=-/bin/sh -c \"/usr/bin/nmap -sT -Pn -n --open -p- -T4 -oX - 127.0.0.1 192.168.1.5 | /usr/bin/cat > /var/lib/ibexwall/exposure/nmap.xml\"\n"
+        ),
+        "{content}"
+    );
+    // No descriptor of ours is handed to nmap.
+    assert!(!content.contains("StandardOutput="), "{content}");
     std::fs::remove_dir_all(root).unwrap();
 }
 

@@ -16,6 +16,7 @@ use ibexwall_proto::{
     CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Op, Remediation, Severity,
     UnitAction,
 };
+use ibexwall_sdk::detect::{detected, distro_name};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde_json::Value;
 
@@ -214,7 +215,20 @@ pub fn evaluate(sandbox: &Sandbox, detected_at: &str) -> CheckReport {
     let family = family(sandbox);
     let mut findings = Vec::new();
     let outcome = match family {
-        Family::Other => CheckOutcome::NotApplicable,
+        Family::Other => {
+            // Both checks are skipped; without this the person sees "not
+            // applicable" and no reason.
+            let args = BTreeMap::from([("distro".to_string(), distro_name(sandbox))]);
+            findings.push(detected(
+                "system.updates",
+                "updates",
+                "unsupported",
+                args,
+                None,
+                detected_at,
+            ));
+            CheckOutcome::NotApplicable
+        }
         _ => {
             let installed = tool_installed(sandbox, family);
             let on = installed
@@ -519,6 +533,38 @@ mod tests {
             CheckOutcome::NotApplicable
         );
         assert!(plan(&sandbox).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_distro_with_no_upgrader_says_why_its_checks_are_skipped() {
+        let (root, sandbox) = tree(&[(
+            "/etc/os-release",
+            "ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\nPRETTY_NAME=\"openSUSE Leap 16.0\"\n",
+        )]);
+        let report = evaluate(&sandbox, "now");
+        assert!(
+            report
+                .results
+                .iter()
+                .all(|r| r.outcome == CheckOutcome::NotApplicable)
+        );
+        let [note] = report.findings.as_slice() else {
+            panic!("one note, got {:?}", report.findings);
+        };
+        assert_eq!(note.id, "detect.updates");
+        assert_eq!(note.severity, Severity::Info);
+        assert_eq!(note.summary_key, "detect-updates-unsupported");
+        assert_eq!(note.args["distro"], "openSUSE Leap 16.0");
+        std::fs::remove_dir_all(root).unwrap();
+        // Where the checks do apply there is nothing to explain.
+        let (root, sandbox) = tree(&[("/etc/os-release", "ID=fedora\n")]);
+        assert!(
+            evaluate(&sandbox, "now")
+                .findings
+                .iter()
+                .all(|f| f.id != "detect.updates")
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -5,3 +5,6 @@ cves-more-summary = { $count } more security updates are not listed here.
 cves-affected-title = { $package } has known vulnerabilities
 cves-affected-summary = { $package } is affected by { $cves }.
 vuln-cves-name = Security updates waiting
+detect-cves-title = Security updates are not checked
+detect-cves-unsupported = IbexWall cannot list waiting security updates on this distribution ({ $distro }), so this check is skipped, not passed. Use the update tool of the distribution itself.
+detect-cves-no-tool = arch-audit is not installed, so this check is skipped, not passed. Install it, then come back here: { $install }

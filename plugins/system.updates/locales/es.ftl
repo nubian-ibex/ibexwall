@@ -7,3 +7,5 @@ updates-signatures-title = Las firmas de los paquetes no se verifican
 updates-signatures-summary = El gestor de paquetes se configuró para aceptar paquetes sin firmar o sin autenticar.
 updates-automatic-name = Actualizaciones de seguridad automáticas
 updates-signatures-name = Se comprueban las firmas de las actualizaciones
+detect-updates-title = Las actualizaciones automáticas no se comprueban
+detect-updates-unsupported = IbexWall no comprueba las actualizaciones automáticas en esta distribución ({ $distro }), así que las dos comprobaciones se omiten, no se aprueban. Usa los ajustes de actualización de la propia distribución.

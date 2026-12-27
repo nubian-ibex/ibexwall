@@ -74,6 +74,25 @@ pub fn install_command(sandbox: &Sandbox, package: &str) -> Option<String> {
     }
 }
 
+/// What the distribution calls itself ("openSUSE Leap 16.0"), for notes that
+/// say what IbexWall cannot do there. Never empty.
+pub fn distro_name(sandbox: &Sandbox) -> String {
+    let release = sandbox
+        .read("/etc/os-release")
+        .or_else(|| sandbox.read("/usr/lib/os-release"))
+        .unwrap_or_default();
+    ["PRETTY_NAME", "NAME", "ID"]
+        .iter()
+        .find_map(|name| {
+            release
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{name}=")))
+                .map(|v| v.trim().trim_matches('"').to_string())
+                .filter(|v| !v.is_empty())
+        })
+        .unwrap_or_else(|| "unknown".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,6 +136,28 @@ mod tests {
         let (root, sandbox) = with_release("ID=plan9\n");
         assert_eq!(install_command(&sandbox, "chrony"), None);
         assert_eq!(install_command(&sandbox, "x; rm -rf /"), None);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_distro_is_named_the_way_it_names_itself() {
+        let root = std::env::temp_dir().join(format!("ibx-sdk-distro-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        let sandbox = Sandbox::at(&root);
+        assert_eq!(distro_name(&sandbox), "unknown");
+        for (release, want) in [
+            (
+                "NAME=\"openSUSE Leap\"\nPRETTY_NAME=\"openSUSE Leap 16.0\"\nID=opensuse-leap\n",
+                "openSUSE Leap 16.0",
+            ),
+            ("NAME=Arch Linux\nID=arch\n", "Arch Linux"),
+            ("ID=nixos\n", "nixos"),
+            ("PRETTY_NAME=\nID=odd\n", "odd"),
+        ] {
+            std::fs::write(root.join("etc/os-release"), release).unwrap();
+            assert_eq!(distro_name(&sandbox), want, "{release}");
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 

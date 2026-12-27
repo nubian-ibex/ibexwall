@@ -5,3 +5,6 @@ cves-more-summary = { $count } autres mises à jour de sécurité ne sont pas li
 cves-affected-title = { $package } a des vulnérabilités connues
 cves-affected-summary = { $package } est concerné par { $cves }.
 vuln-cves-name = Mises à jour de sécurité en attente
+detect-cves-title = Les mises à jour de sécurité ne sont pas vérifiées
+detect-cves-unsupported = IbexWall ne peut pas lister les mises à jour de sécurité en attente sur cette distribution ({ $distro }) : cette vérification est ignorée, pas validée. Utilisez l'outil de mise à jour de la distribution elle-même.
+detect-cves-no-tool = arch-audit n'est pas installé : cette vérification est ignorée, pas validée. Installez-le, puis revenez ici : { $install }

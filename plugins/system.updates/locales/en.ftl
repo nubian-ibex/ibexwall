@@ -7,3 +7,5 @@ updates-signatures-title = Package signatures are not verified
 updates-signatures-summary = The package manager has been set to accept unsigned or unauthenticated packages.
 updates-automatic-name = Automatic security updates
 updates-signatures-name = Update signatures are checked
+detect-updates-title = Automatic updates are not checked
+detect-updates-unsupported = IbexWall does not check automatic updates on this distribution ({ $distro }), so both checks are skipped, not passed. Use the update settings of the distribution itself.

@@ -7,3 +7,5 @@ updates-signatures-title = Paketsignaturen werden nicht geprüft
 updates-signatures-summary = Der Paketmanager akzeptiert unsignierte oder nicht authentifizierte Pakete.
 updates-automatic-name = Automatische Sicherheitsupdates
 updates-signatures-name = Signaturen der Updates werden geprüft
+detect-updates-title = Automatische Updates werden nicht geprüft
+detect-updates-unsupported = IbexWall prüft automatische Updates auf dieser Distribution ({ $distro }) nicht. Beide Prüfungen werden übersprungen, nicht bestanden. Nutzen Sie die Update-Einstellungen der Distribution selbst.

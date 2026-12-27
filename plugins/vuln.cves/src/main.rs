@@ -19,6 +19,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use ibexwall_proto::{CheckOutcome, CheckReport, CheckResult, Finding, FindingStatus, Severity};
+use ibexwall_sdk::detect::{detected, distro_name, install_command};
 use ibexwall_sdk::{Plugin, PluginError, Sandbox};
 use serde_json::Value;
 
@@ -257,6 +258,13 @@ pub fn evaluate(sandbox: &Sandbox, runner: &dyn Runner, detected_at: &str) -> Ch
         findings: vec![],
     };
 
+    // The check does not apply here: say why, or the person sees only
+    // "not applicable".
+    let skipped = |case: &str, args: BTreeMap<String, String>| CheckReport {
+        results: result(CheckOutcome::NotApplicable),
+        findings: vec![detected("vuln.cves", "cves", case, args, None, detected_at)],
+    };
+
     let mut findings: Vec<Finding> = Vec::new();
     let mut make = |kind: &str, key: String, severity, args: BTreeMap<String, String>| {
         findings.push(Finding {
@@ -349,7 +357,14 @@ pub fn evaluate(sandbox: &Sandbox, runner: &dyn Runner, detected_at: &str) -> Ch
         }
         "arch" => {
             if !sandbox.exists("/usr/bin/arch-audit") {
-                return empty(CheckOutcome::NotApplicable);
+                let mut args = BTreeMap::new();
+                // IbexWall installs nothing: the person gets the command.
+                args.insert(
+                    "install".to_string(),
+                    install_command(sandbox, "arch-audit")
+                        .unwrap_or_else(|| "your package manager: arch-audit".into()),
+                );
+                return skipped("no-tool", args);
             }
             let Some(out) = runner.run("/usr/bin/arch-audit", &[]) else {
                 return empty(CheckOutcome::NotAssessed);
@@ -366,7 +381,10 @@ pub fn evaluate(sandbox: &Sandbox, runner: &dyn Runner, detected_at: &str) -> Ch
                 );
             }
         }
-        _ => return empty(CheckOutcome::NotApplicable),
+        _ => {
+            let args = BTreeMap::from([("distro".to_string(), distro_name(sandbox))]);
+            return skipped("unsupported", args);
+        }
     }
     if total > MAX_FINDINGS {
         make(
@@ -514,6 +532,43 @@ mod tests {
             evaluate(&sandbox, &Fixed(None), "now").results[0].outcome,
             CheckOutcome::NotApplicable
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_distro_it_cannot_check_says_why_the_check_is_skipped() {
+        let os =
+            "ID=opensuse-leap\nID_LIKE=\"suse opensuse\"\nPRETTY_NAME=\"openSUSE Leap 16.0\"\n";
+        let (root, sandbox) = tree(os, &[]);
+        let report = evaluate(&sandbox, &Fixed(None), "now");
+        assert_eq!(report.results[0].outcome, CheckOutcome::NotApplicable);
+        let [note] = report.findings.as_slice() else {
+            panic!("one note, got {:?}", report.findings);
+        };
+        assert_eq!(note.id, "detect.cves");
+        assert_eq!(note.severity, Severity::Info);
+        assert_eq!(note.summary_key, "detect-cves-unsupported");
+        assert_eq!(note.args["distro"], "openSUSE Leap 16.0");
+        assert!(!note.args.contains_key("install"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn arch_without_its_checker_says_what_to_install() {
+        let (root, sandbox) = tree("ID=arch\n", &[]);
+        let report = evaluate(&sandbox, &Fixed(None), "now");
+        assert_eq!(report.results[0].outcome, CheckOutcome::NotApplicable);
+        let [note] = report.findings.as_slice() else {
+            panic!("one note, got {:?}", report.findings);
+        };
+        assert_eq!(note.id, "detect.cves");
+        assert_eq!(note.summary_key, "detect-cves-no-tool");
+        assert_eq!(note.args["install"], "sudo pacman -S arch-audit");
+        std::fs::remove_dir_all(root).unwrap();
+        // With the tool there, nothing is skipped and nothing is explained.
+        let (root, sandbox) = tree("ID=arch\n", &["/usr/bin/arch-audit"]);
+        let report = evaluate(&sandbox, &Fixed(Some("")), "now");
+        assert!(report.findings.iter().all(|f| f.id != "detect.cves"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

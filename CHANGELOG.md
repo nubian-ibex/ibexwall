@@ -6,6 +6,90 @@
 Versions follow [Semantic Versioning](https://semver.org). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Added
+
+- The System security screen says why a check fails and offers the fix. A
+  failing check shows the finding behind it, the open findings are ordered
+  by severity with filters, and a finding whose plugin carries a fix opens
+  the usual review panel (nothing is applied without it). A finding can now
+  carry that fix (`Remediation.patch`, ADR-0054); the sysctl, mounts,
+  coredump, updates and firmware plugins set it.
+- The Compliance screen acts. The first framework opens by itself, a control
+  opens to its checks and the findings behind them, one button queues every
+  fix the unmet controls offer in a single review, and a control that needs
+  a person can be attested or excepted with an owner, a reason and an end
+  date.
+- A check that is skipped says why. `system.updates` (on a distribution with
+  no upgrader it knows) and `vuln.cves` (openSUSE, and Arch without
+  `arch-audit`) used to answer "not applicable" and read like a pass; each
+  now adds a note naming the distribution, with the install command where
+  there is one.
+- Standing rules for programs need the password: setting the default for
+  every program, or answering a prompt with "always", now needs the new
+  `apps.policy` action.
+
+### Changed
+
+- The mcp and desktop packages have their own install and removal scripts in
+  rpm, deb and pacman, and an upgrade restarts the resolver and the monitor.
+- The `distros` list in the plugin manifests names openSUSE for every plugin
+  whose tests pass there, and a test keeps the lists to the systems the
+  project tests on.
+- The warning for turning off unprivileged user namespaces also names the
+  systemd services that need them (`colord`, `upower`), in the catalog, the
+  plugin and the docs, in five languages.
+
+### Fixed
+
+- openSUSE Leap 16 keeps the distribution's own configuration under
+  `/usr/etc` and creates the `/etc` file only when somebody edits it.
+  `system.ssh` found no sshd and refused every plan, `net.nts` saw no chrony
+  configuration, and the passwordless sudo, password age and sudo logging
+  checks saw no `sudoers` or `login.defs`. They now read the `/usr/etc` file
+  when there is none in `/etc`.
+- The open-ports scan of `net.exposure` left an empty report on openSUSE,
+  where nmap runs in an SELinux domain that cannot write a descriptor it
+  inherits; its output now goes through a pipe.
+- `net.dns` did not see a running dnscrypt-proxy whose configuration only
+  root can read (openSUSE), and would have offered to replace DNS that was
+  already encrypted.
+- `net.dns` can no longer write to `/usr/bin` or `/usr/sbin`.
+- A program blocked in Apps and network stays blocked: through 20000 execs of
+  other programs, in a child it forks, and when it is run as `/bin/curl`
+  instead of `/usr/bin/curl`. A program that was already running when the
+  monitor started is known at once.
+- Ask no longer disturbs a socket that carries its own packet mark (a VPN
+  client's bypass, a container runtime), and an answer is no longer given to
+  another process that drew the same flow id.
+- The monitor tells the core when it refuses a policy, one rule it cannot
+  hold no longer drops the whole policy, an IPv4 address in IPv6 form is one
+  address, and a failed traffic chunk is the only one sent again.
+- `system.openscap` could not plan or read its report on Fedora 45, where the
+  data stream is 22 MB and the report 15 MB.
+- `vuln.cves` no longer counts updates held back on apt as a patched machine,
+  and its read-only check no longer has write access to apt and pacman state.
+- A change that could not be snapshotted is closed instead of retried at
+  every start, and one that could not be recorded after it was applied is
+  undone at once.
+- An unreadable audit log is an error instead of an empty list, the tables
+  that grew without a bound now have one, and running the checks no longer
+  adds a row to the audit chain.
+- The monitor choice is written before the unit is switched, so an upgrade
+  cannot undo it.
+
+### Security
+
+- Exporting the state or the compliance report needs the export action, not
+  read, which the assistants group holds.
+- An `org.toml` that does not parse locks every setting, instead of none.
+- Every child process the core starts has a deadline, so a hung command can
+  no longer hold the rollback that would undo a change that cut the network.
+- The packet queue drops anything not sent by the kernel, and a plugin reads
+  regular files only (a link to `/dev/zero` hung `system.ssh`, and a link to
+  any file made its lock-out guard believe a key existed).
+
 ## 0.9.1 - 2026-12-09
 
 ### Fixed

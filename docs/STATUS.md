@@ -21,6 +21,13 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   restore points and proposals are bounded, the monitor choice is written
   before the unit moves, `RunChecks` no longer adds an audit row, and a
   bundle bound to a sandbox root never reaches the real systemd.
+- W4 kernel side, each with a scenario that failed before: a blocked program
+  stays blocked through 20000 execs and in a child it forks (the pid table is
+  a plain map, filled at exec, copied at fork, cleared at exit); a rule on
+  `/usr/bin/curl` also holds for `/bin/curl`; a socket that carries its own
+  mark (a VPN bypass) is not asked and keeps it; an Ask answer is no longer
+  inherited by another process that draws the same 16-bit id; the loader tells
+  the core when it refuses a policy.
 - Found by the matrix: the OpenSCAP plugin could not plan or read its report
   on Fedora 45, where the data stream is 22 MB and the report 15 MB, past
   the 8 MiB read limit. Fixed (`Sandbox::file_contains`, `read_up_to`).
@@ -29,12 +36,19 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   (f6: 11 scenarios on each, so the monitor changes run on six kernels;
   desktop: 13 on each).
 
-Not verified: whether dnf5 reads
+Not verified: the loader's refusal notice on a real kernel (only the core's
+end of it is tested), the Ask broker change on more than Fedora (it is plain
+userspace), and whether dnf5 reads
 `automatic.d` (needs a Fedora VM), the rpm spec and the deb and arch builds
 outside f10, the UI in Tauri, the `/proc` seeding against a real `/proc`.
-Still to do: the eBPF items of W4 (pid table with delete on exit and copy on
-fork, ask flow id from the flow, unconnected UDP, mark rewrite, merged-usr
-aliases, loader error line), W7, the CHANGELOG entry, the release.
+Seen once and not reproduced: `f6` scenario `m4` on Fedora ended with the
+ssh status 255 (not the scenario's own failure) with the VM healthy; the same
+code passed on the rerun and on the other five distros.
+
+Still to do: Ask for UDP that never connects (the sendmsg hook does not mark;
+whether `bpf_setsockopt` is allowed there needs a kernel experiment), an
+answer line that names the pid and cgroup so two flows waiting under one id
+are told apart, W7, the CHANGELOG entry, the release.
 
 **Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):

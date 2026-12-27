@@ -108,17 +108,22 @@ import json
 report = json.load(open("/tmp/report.json"))
 assert report["framework"] == "IbexWall Baseline"
 controls = report["controls"]
-assert len(controls) == 26, len(controls)
+# The counts come from the profile that was installed, so the scenario does
+# not go stale when a control is added or dropped.
+shipped = open("/usr/lib/ibexwall/profiles/ibexwall-baseline.yaml").read()
+expected = shipped.count("control_id:")
+attest = shipped.count("kind: attestation")
+assert len(controls) == expected, (len(controls), expected)
 by = {}
 for c in controls:
     by[c["status"]] = by.get(c["status"], 0) + 1
-# Two organizational controls must ask a person, never claim a pass.
-assert by.get("needs_attestation") == 2, by
+# A control that needs a person must ask one, never claim a pass.
+assert by.get("needs_attestation", 0) == attest, (by, attest)
 # The automated controls split across states, never collapse to one lie.
 assert set(by) - {"needs_attestation"}, by
 print(len(controls), by)
 PY
-echo "METRIC: the baseline reports 26 controls with honest states"
+echo "METRIC: the baseline reports every control it ships with honest states"
 "#;
 
 /// A hardening change made through the daemon flips its check from fail to

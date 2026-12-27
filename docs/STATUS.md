@@ -3,7 +3,7 @@
 
 # STATUS
 
-Last updated: 2026-12-26 (0.9.1 published; v0.10 in progress, nothing pushed)
+Last updated: 2026-12-27 (0.9.1 published; v0.10 in progress, nothing pushed)
 
 ## Current phase
 
@@ -35,8 +35,44 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
   Debian, Ubuntu 24.04, Ubuntu 26.04, Arch and openSUSE with these changes
   (f6: 11 scenarios on each, so the monitor changes run on six kernels;
   desktop: 13 on each).
+- W7, openSUSE: `f3`, `f4`, `f5`, `audit` and `snapshots` now run and pass on
+  Leap 16.0 (16, all, all, 13 and all scenarios). They first failed, for four
+  reasons. The harness installed packages with dnf, apt and pacman only
+  (zypper added). Two were product defects found on the way: `net.dns` could
+  not see a running dnscrypt-proxy because openSUSE keeps its configuration at
+  `root:dnscrypt` 0750 and the plugin runs as its own user (it is now found
+  with its settings unknown), and `system.ssh` read only `/etc/ssh/sshd_config`
+  while Leap 16 ships `/usr/etc/ssh/sshd_config`, so a machine that runs sshd
+  got "no SSH server to judge" (it now reads the file under `/usr/etc`, and
+  the manifest lets the sandbox see it). The fourth was a race in the `f5`
+  test server that made `p4` fail and leave a firewall change behind, which
+  failed `p1` and `p2` after it.
+- `system.updates` and `vuln.cves` now say why they are not applicable
+  (openSUSE, and Arch without `arch-audit`): an information note naming the
+  distribution, with the install command where there is one.
+- A real install: the VirtualBox VM `OpenSuSE Leap` (172.22.2.117, Leap 16.1,
+  SELinux enforcing, DNS through IbexWall) was upgraded from 0.7.0 to this
+  tree, twice. Services, DNS, the nft tables, the SELinux module and the 8
+  recorded transactions were as before, with no AVC denial. On it `system.ssh`
+  went from "absent" to the real settings. The snapshot
+  `before-ibexwall-upgrade-2026-12-27` holds the 0.7.0 state; delete it when
+  it is no longer needed. `rpm-build`, `selinux-policy-devel` and `make` were
+  installed there to build the packages.
 
-Not verified: the loader's refusal notice on a real kernel (only the core's
+Found and not changed: the hardening item that turns off unprivileged user
+namespaces warns about Flatpak, browsers and rootless containers but not
+about system services; on that VM, with it applied, `colord`, `upower` and
+`irqbalance` fail at boot ("Failed to set up user namespacing: No space left
+on device"). `system.accounts` and `net.firewall` also read only
+`/etc/ssh/sshd_config`. The `distros` list in the manifests is not enforced
+and has no openSUSE. The Flatcar VM (172.22.2.105) does not answer ssh, so the
+`audit` phase got its busybox image from the local docker daemon. One `#DF`
+guest panic (environmental) hit `f3` on the first run, in `d9`; it passed on
+the rerun.
+
+Not verified: `f10`, `f6` and `desktop` were not rerun after the last
+changes (the ssh manifest and the net.dns proxy), the openSUSE phases ran on
+Leap 16.0 and the real VM is 16.1, the new notes in the Tauri UI, the loader's refusal notice on a real kernel (only the core's
 end of it is tested), the Ask broker change on more than Fedora (it is plain
 userspace), and whether dnf5 reads
 `automatic.d` (needs a Fedora VM), the rpm spec and the deb and arch builds
@@ -48,7 +84,9 @@ code passed on the rerun and on the other five distros.
 Still to do: Ask for UDP that never connects (the sendmsg hook does not mark;
 whether `bpf_setsockopt` is allowed there needs a kernel experiment), an
 answer line that names the pid and cgroup so two flows waiting under one id
-are told apart, W7, the CHANGELOG entry, the release.
+are told apart, the rest of W7 (AUR and COPR need the maintainer's accounts; a
+resolved program identity and enforcing `distros` each need an ADR), the
+CHANGELOG entry, the release.
 
 **Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):

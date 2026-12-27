@@ -56,6 +56,7 @@ print("".join(b for b in blocks if b and not b.startswith("table inet ibexwall")
 pkg() {
   if command -v dnf >/dev/null; then sudo dnf install -y -q "$@"
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install "$@"
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed "$@"
   fi
 }
@@ -123,7 +124,7 @@ pkg wireguard-tools tcpdump curl
 # so the profile is unloaded for the test's lifetime.
 if [ -e /etc/apparmor.d/wg ] && command -v apparmor_parser >/dev/null; then sudo apparmor_parser -R /etc/apparmor.d/wg 2>/dev/null || true; fi
 if ! sudo systemctl cat NetworkManager.service >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null; then pkg network-manager; else pkg networkmanager; fi
+  if command -v apt-get >/dev/null; then pkg network-manager; elif command -v zypper >/dev/null; then pkg NetworkManager; else pkg networkmanager; fi
 fi
 # NetworkManager must not take over the VM's own uplink: name it as
 # unmanaged. (A wildcard `*,except:type:wireguard` works on most distros, but
@@ -445,7 +446,7 @@ echo "METRIC: every file the plugin wrote is gone after the rollbacks"
 
 const OPENVPN: &str = r#"
 sudo sh -c 'command -v nft' >/dev/null || pkg nftables
-if command -v dnf >/dev/null; then pkg openvpn NetworkManager-openvpn tcpdump curl openssl
+if command -v dnf >/dev/null || command -v zypper >/dev/null; then pkg openvpn NetworkManager-openvpn tcpdump curl openssl
 elif command -v apt-get >/dev/null; then pkg openvpn network-manager-openvpn tcpdump curl openssl
 else pkg openvpn networkmanager-openvpn tcpdump curl openssl; fi
 if ! systemctl is-active --quiet NetworkManager; then sudo systemctl enable --now NetworkManager; fi
@@ -555,6 +556,7 @@ echo "METRIC: rolled back: files, NetworkManager's profile gone, foreign tables 
 const ROOTKIT: &str = r#"
 if command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends rkhunter chkrootkit >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends rkhunter >/dev/null
 elif command -v dnf >/dev/null; then sudo dnf install -y -q rkhunter || true; sudo dnf install -y -q chkrootkit >/dev/null 2>&1 || true
+elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install rkhunter >/dev/null; sudo zypper --non-interactive --quiet install chkrootkit >/dev/null 2>&1 || true
 else sudo pacman -Sy --noconfirm --needed rkhunter >/dev/null; fi
 sudo sh -c 'command -v rkhunter' >/dev/null || { echo "rkhunter COULD NOT BE INSTALLED"; exit 1; }
 sudo ibexctl plugins enable endpoint.rootkit >/dev/null
@@ -603,6 +605,8 @@ sudo test ! -e /etc/systemd/system/ibexwall-rootkit-scan.service || { echo "THE 
 
 /// nmap against this machine's own addresses only.
 const EXPOSURE: &str = r#"
+# Leap 16 keeps nmap in the non-free repository, which a cloud image leaves off.
+command -v zypper >/dev/null && sudo zypper --non-interactive mr -e openSUSE:repo-non-oss >/dev/null 2>&1 || true
 pkg nmap >/dev/null
 sudo ibexctl plugins enable net.exposure >/dev/null
 # There is no way to name a target.
@@ -613,11 +617,17 @@ scan_done ibexwall-exposure-scan.service
 sudo test -f /var/lib/ibexwall/exposure/nmap.xml || { echo "NO NMAP OUTPUT"; sudo journalctl -u ibexwall-exposure-scan -n 8 --no-pager; exit 1; }
 # The command holds this machine's addresses and nothing else.
 UNIT=$(sudo cat /etc/systemd/system/ibexwall-exposure-scan.service)
-TARGETS=$(echo "$UNIT" | grep '^ExecStart=' | sed 's#.*-oX - ##' | tr ' ' '\n' | sort)
+TARGETS=$(echo "$UNIT" | grep '^ExecStart=' | sed 's#.*-oX - ##; s# |.*##' | tr ' ' '\n' | sort)
 MINE=$(ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | sort)
 [ "$TARGETS" = "$MINE" ] || { echo "THE TARGETS ARE NOT THIS MACHINE'S ADDRESSES: [$TARGETS] vs [$MINE]"; exit 1; }
 sudo ibexctl check net.exposure --json > /tmp/exp-check.json 2>/dev/null || true
 sudo head -c 400 /var/lib/ibexwall/exposure/nmap.xml > /tmp/nmap-head.txt 2>&1
+if [ ! -s /tmp/nmap-head.txt ]; then
+  echo "THE NMAP REPORT IS EMPTY"; sudo ls -l /var/lib/ibexwall/exposure/
+  sudo journalctl -u ibexwall-exposure-scan -n 12 --no-pager | cut -c1-240
+  sudo ausearch -m avc -ts recent 2>/dev/null | tail -5
+  exit 1
+fi
 python3 - <<'PYEOF'
 import json
 d = json.JSONDecoder().raw_decode(open("/tmp/exp-check.json").read())[0]
@@ -636,6 +646,7 @@ sudo test ! -e /etc/systemd/system/ibexwall-exposure-scan.service || { echo "THE
 const OPENSCAP: &str = r#"
 if command -v dnf >/dev/null; then sudo dnf install -y -q openscap-scanner scap-security-guide >/dev/null
 elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openscap-scanner >/dev/null; for p in ssg-base ssg-debderived ssg-debian ssg-applications; do sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $p >/dev/null 2>&1 || true; done
+elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install openscap-utils scap-security-guide >/dev/null
 else sudo pacman -Sy --noconfirm --needed openscap >/dev/null; fi
 sudo ibexctl plugins enable system.openscap >/dev/null
 note() { sudo ibexctl check system.openscap --json 2>/dev/null | python3 -c '

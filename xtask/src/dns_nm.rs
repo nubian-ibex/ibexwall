@@ -64,7 +64,7 @@ refusals() {
 
 const TOOLS: &str = r#"
 case $FAM in
-rpm) sudo dnf install -y -q tcpdump nftables >/tmp/tools.log 2>&1 ;;
+rpm) if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install systemd-resolved tcpdump nftables; else sudo dnf install -y -q tcpdump nftables; fi >/tmp/tools.log 2>&1 ;;
 arch)
   sudo pacman -S --noconfirm --needed networkmanager tcpdump nftables >/tmp/tools.log 2>&1
   # The image leaves sshd to systemd-ssh-generator, which only opens the TCP
@@ -77,6 +77,9 @@ arch)
   ;;
 esac || { tail -20 /tmp/tools.log; exit 1; }
 systemctl is-active --quiet systemd-resolved || sudo systemctl enable --now systemd-resolved
+# openSUSE leaves /etc/resolv.conf to NetworkManager; the scenarios that start
+# from systemd-resolved need it to point at the stub, as the other images do.
+if command -v zypper >/dev/null; then sudo ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf; fi
 resolves || { echo "NO NAMES BEFORE ANYTHING"; why; exit 1; }
 if [ "$FAM" = rpm ]; then echo "METRIC: SELinux $(getenforce)"; fi
 "#;
@@ -312,7 +315,7 @@ resolves || { echo "NO NAMES BEFORE THE REMOVAL TEST"; why; exit 1; }
 BEFORE=$(servers)
 apply_dns
 case $FAM in
-rpm) sudo dnf remove -y -q ibexwall ibexwall-desktop ibexwall-mcp >/tmp/remove.log 2>&1 ;;
+rpm) if command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet remove ibexwall ibexwall-desktop ibexwall-mcp; else sudo dnf remove -y -q ibexwall ibexwall-desktop ibexwall-mcp; fi >/tmp/remove.log 2>&1 ;;
 arch) sudo pacman -Rns --noconfirm ibexwall-mcp ibexwall-desktop ibexwall >/tmp/remove.log 2>&1 ;;
 esac || { tail -20 /tmp/remove.log; exit 1; }
 [ ! -e /etc/NetworkManager/conf.d/50-ibexwall-dns.conf ] || { echo "THE FILE SURVIVED THE REMOVAL"; exit 1; }

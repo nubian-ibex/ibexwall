@@ -310,6 +310,7 @@ if ! sudo sh -c 'command -v lynis' >/dev/null; then
   python3 -c 'import json; d=json.load(open("/tmp/audit0.json")); assert d.get("findings") == [], d' || {{ echo "FINDINGS WITHOUT LYNIS: $(cat /tmp/audit0.json)"; exit 1; }}
   if command -v dnf >/dev/null; then sudo dnf install -y -q lynis
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lynis
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install lynis
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed lynis
   fi
 fi
@@ -437,16 +438,20 @@ if ! sudo sh -c 'command -v chronyd' >/dev/null; then
   if sudo ibexctl plan net.nts --json >/dev/null 2>&1; then echo "PLAN ACCEPTED WITHOUT CHRONY"; exit 1; fi
   if command -v dnf >/dev/null; then sudo dnf install -y -q chrony
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq chrony
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install chrony
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed chrony
   fi
 fi
 if [ -e /usr/lib/systemd/system/chronyd.service ]; then UNIT=chronyd; else UNIT=chrony; fi
 sudo systemctl enable --now $UNIT
 sleep 3
-sudo test -e /etc/chrony.conf && CONF=/etc/chrony.conf || CONF=/etc/chrony/chrony.conf
+if sudo test -e /etc/chrony.conf; then CONF=/etc/chrony.conf
+# openSUSE Leap 16 keeps the vendor file under /usr/etc until somebody edits it.
+elif sudo test -e /usr/etc/chrony.conf; then CONF=/usr/etc/chrony.conf
+else CONF=/etc/chrony/chrony.conf; fi
 echo "METRIC: chrony conf $CONF, active lines: $(sudo grep -vE '^[[:space:]]*(#|!|;|$)' $CONF | tr '\n' '|' | cut -c1-400)"
 # A known plain starting point: no NTS source anywhere.
-if sudo grep -rqE '^(server|pool).* nts' $CONF /etc/chrony.d /etc/chrony/conf.d /etc/chrony/sources.d 2>/dev/null; then
+if sudo grep -rqE '^(server|pool).* nts' $CONF /etc/chrony.d /usr/etc/chrony.d /etc/chrony/conf.d /etc/chrony/sources.d 2>/dev/null; then
   # Ubuntu 26.04 already ships NTS sources: the check must pass, and there
   # is nothing for the plugin to change.
   echo "METRIC: the distro already ships an NTS source"
@@ -462,7 +467,10 @@ D=$(ls /etc/chrony.d/70-ibexwall-nts.conf /etc/chrony/conf.d/70-ibexwall-nts.con
 sudo grep -q 'server time.cloudflare.com iburst nts' $D
 echo "METRIC: adapter used: $D"
 sudo systemctl cat $UNIT | grep -E '^ExecStart' | tail -1 | sed 's/^/METRIC: running: /' >&2 || true
-[ -z "$(problems net.nts)" ] || {{ echo "FINDING SURVIVED THE CHANGE"; exit 1; }}
+# The distro's own plain sources (openSUSE's DHCP sourcedir) stay next to ours:
+# the plugin says so as an information note, which is not a problem.
+LEFT=$(problems net.nts | sed 's/nts\.mixed//; s/ *$//')
+[ -z "$LEFT" ] || {{ echo "FINDING SURVIVED THE CHANGE: $(problems net.nts)"; exit 1; }}
 # The proof: chrony itself reports authenticated NTS associations.
 OK=""
 for i in $(seq 1 60); do
@@ -547,6 +555,7 @@ if ! sudo sh -c 'command -v usbguard-daemon' >/dev/null; then
   if sudo ibexctl plan device.usb --json >/dev/null 2>&1; then echo "PLAN ACCEPTED WITHOUT USBGUARD"; exit 1; fi
   if command -v dnf >/dev/null; then sudo dnf install -y -q usbguard
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq usbguard
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install usbguard
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed usbguard
   fi
 fi
@@ -631,8 +640,19 @@ fi
 python3 -c '
 import json
 for f in json.load(open("/tmp/cves.json"))["findings"]:
-    assert f["title_key"].startswith("cves-") and f["summary_key"].startswith("cves-"), f
+    ok = ("cves-", "detect-cves-")
+    assert f["title_key"].startswith(ok) and f["summary_key"].startswith(ok), f
 '
+# A machine whose security updates cannot be read says why, instead of
+# looking like a machine with none.
+if [ "$RAW" = skip ]; then
+  python3 -c '
+import json
+notes = [f for f in json.load(open("/tmp/cves.json"))["findings"] if f["id"] == "detect.cves"]
+assert notes and notes[0]["args"]["case"] in ("unsupported", "no-tool"), notes
+print("METRIC: the plugin says why it cannot check:", notes[0]["args"])
+'
+fi
 "#
         )
     );

@@ -430,9 +430,11 @@ const SCANS: &str = r#"
 set -e
 case $FAM in
 rpm)
-  # openSUSE names the scanner openscap-utils, and Leap 16 does not package nmap.
+  # openSUSE names the scanner openscap-utils, and Leap 16 keeps nmap in the
+  # non-free repository, which a cloud image leaves off.
   if command -v zypper >/dev/null; then rpm_install rkhunter clamav yara openscap-utils scap-security-guide >/dev/null
   else rpm_install rkhunter clamav yara openscap-scanner scap-security-guide >/dev/null; fi
+  if command -v zypper >/dev/null; then sudo zypper --non-interactive mr -e openSUSE:repo-non-oss >/dev/null 2>&1 || true; fi
   rpm_install nmap >/dev/null 2>&1 || true
   ;;
 deb) sudo apt-get -o DPkg::Lock::Timeout=600 update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq --no-install-recommends nmap rkhunter clamav yara openscap-scanner >/dev/null ;;

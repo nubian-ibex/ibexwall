@@ -89,8 +89,9 @@ on branch `v0.8.0-dev`, all commits signed and local. Done so far:
 
 Found and not changed: `system.accounts` (`file_perms`) and `net.firewall`
 still read only the `/etc` file where the distribution keeps one under
-`/usr/etc`. The Flatcar VM (172.22.2.105) does not answer ssh, so the `audit`
-phase got its busybox image from the local docker daemon. Guest `#DF` panics
+`/usr/etc`. The Flatcar VM answers ssh again, now at 172.22.2.110 (host key
+alias 172.22.2.105; it has docker and no IbexWall, and nothing was run on it);
+the `audit` phase got its busybox image from the local docker daemon. Guest `#DF` panics
 (environmental) hit `f3` once.
 
 Verified in this stretch: `f10`, `f7`, `f9`, `f3` and `f11a` on Fedora,
@@ -116,8 +117,10 @@ whether `bpf_setsockopt` is allowed there needs a kernel experiment), an
 answer line that names the pid and cgroup so two flows waiting under one id
 are told apart, the rest of W7 (AUR and COPR need the maintainer's accounts and are
 deferred; ADRs 0055 to 0057 need decisions before any of them is built), the
-release. The CHANGELOG has its Unreleased entry. The docs reference is
-regenerated and committed in `ibexwall-docs` but not deployed.
+release. The CHANGELOG has its Unreleased entry. The docs were regenerated,
+committed in `ibexwall-docs` and deployed to docs.ibexwall.com on 2026-12-27
+(checked over HTTP in English, Portuguese and German); the site was not
+touched.
 
 **Now: 0.8.0 published; the next work is 0.9** on branch `v0.8.0-dev`, plan approved in
 `docs/plans/v0.8-checks-and-scans.md`. This session (2026-11-28, autonomous):

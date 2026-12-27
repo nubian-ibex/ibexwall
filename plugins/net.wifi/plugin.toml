@@ -7,7 +7,7 @@ origin = "official"
 license = "GPL-3.0-or-later"
 binary = "ibexwall-plugin-wifi"
 default_enabled = true
-distros = ["fedora", "ubuntu", "debian", "arch"]
+distros = ["fedora", "ubuntu", "debian", "arch", "opensuse"]
 
 [name]
 en = "Wi-Fi privacy"

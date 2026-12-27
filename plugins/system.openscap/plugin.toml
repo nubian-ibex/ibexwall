@@ -7,7 +7,7 @@ origin = "official"
 license = "GPL-3.0-or-later"
 binary = "ibexwall-plugin-openscap"
 default_enabled = false
-distros = ["fedora", "ubuntu", "debian"]
+distros = ["fedora", "ubuntu", "debian", "opensuse"]
 
 [name]
 en = "Security profile check (OpenSCAP)"

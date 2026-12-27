@@ -352,6 +352,14 @@ fn mark_for_ask(ctx: &SockAddrContext, pid: u32, cgroup_id: u64) {
             4,
         );
     }
+    // A socket that already carries a mark of its own belongs to something
+    // that routes by it (a VPN client's bypass, a container runtime). The
+    // rewrite below would replace it, and the socket keeps the new one for
+    // life, so its traffic would go the wrong way: it is not asked.
+    // shortcut: such a program is never asked, whatever its mode says.
+    if current & 0x00ff_ffff != 0 {
+        return;
+    }
     // SAFETY: plain helper call.
     let id = unsafe { aya_ebpf::helpers::generated::bpf_get_prandom_u32() } & 0xffff;
     let mut flow = [0u8; ibexwall_net_common::ASK_FLOW_LEN];

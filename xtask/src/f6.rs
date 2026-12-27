@@ -285,6 +285,21 @@ echo "$R" | grep -q '^connected' || { echo "NOT CONNECTED AFTER ALLOW: $R"; cat 
 R=$(python3 /tmp/timed.py)
 [ "$(ms "$R")" -lt 500 ] && echo "$R" | grep -q '^connected' || { echo "OTHER PROGRAM WAS SLOWED: $R"; exit 1; }
 
+# A socket the program has marked for its own routing (a VPN client's bypass)
+# is not asked and keeps its mark: rewriting it would send the connection the
+# wrong way for as long as the socket lives.
+cat > /tmp/marked.py <<EOF
+import socket, time
+t = time.monotonic()
+s = socket.socket(); s.settimeout(8)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, 0x2a)
+s.connect(("$HOST_IP", 8080))
+print("connected", int((time.monotonic() - t) * 1000), hex(s.getsockopt(socket.SOL_SOCKET, socket.SO_MARK)))
+EOF
+R=$(sudo /tmp/asked/python3 /tmp/marked.py)
+echo "METRIC: marked socket: $R"
+[ "$(ms "$R")" -lt 500 ] && echo "$R" | grep -q '0x2a$' || { echo "A MARKED SOCKET WAS ASKED OR LOST ITS MARK: $R"; exit 1; }
+
 # Refused after a 1 s wait: reset, not a silent hang.
 start_loader --ask-default block --ask-delay-ms 1000
 R=$(/tmp/asked/python3 /tmp/timed.py)

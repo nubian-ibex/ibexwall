@@ -825,14 +825,34 @@ fn amain() -> Result<()> {
     // The enforcer runs on its own thread: it applies each policy the core
     // pushes and, every couple of seconds, covers cgroups created since.
     let (policies, incoming) = std::sync::mpsc::channel::<Policy>();
+    let to_core = std::sync::Arc::clone(&sink);
+    let startup_limit = degraded.clone().unwrap_or_default();
     std::thread::spawn(move || {
+        // A refused policy is told to the core, which would otherwise show a
+        // monitor that enforces rules it never received; the next one that is
+        // applied ends it (back to the limit the loader started with, if any).
+        let mut refused = false;
         loop {
             match incoming.recv_timeout(std::time::Duration::from_secs(2)) {
-                Ok(policy) => {
-                    if let Err(error) = enforcer.set(policy) {
+                Ok(policy) => match enforcer.set(policy) {
+                    Err(error) => {
                         eprintln!("ibexwall-ebpf-loader: policy refused: {error:#}");
+                        refused = true;
+                        let reason = format!("policy refused: {error:#}");
+                        to_core.lock().expect("lock poisoned").send(
+                            &serde_json::json!({ "meta": "degraded", "reason": reason })
+                                .to_string(),
+                        );
                     }
-                }
+                    Ok(()) if refused => {
+                        refused = false;
+                        to_core.lock().expect("lock poisoned").send(
+                            &serde_json::json!({ "meta": "degraded", "reason": startup_limit })
+                                .to_string(),
+                        );
+                    }
+                    Ok(()) => {}
+                },
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     if let Err(error) = enforcer.rescan() {
                         eprintln!("ibexwall-ebpf-loader: policy sync failed: {error:#}");

@@ -2229,6 +2229,33 @@ async fn a_degraded_notice_from_the_loader_shows_in_the_status() {
     assert!(listed["apps"].as_array().unwrap().is_empty());
 }
 
+/// A policy the loader refused is a limitation until the next one it applies:
+/// an empty reason from it says the limitation is over.
+#[tokio::test]
+async fn a_notice_with_no_reason_ends_the_limitation() {
+    if plugin_binary().is_none() {
+        eprintln!("skipping e2e: build ibexwall-plugin-echo first (cargo build --workspace)");
+        return;
+    }
+    let sandbox = prepare_sandbox();
+    let (core, mut client) = spawn_daemon(&sandbox, all_actions_polkit()).await;
+    for (line, reason) in [
+        (
+            r#"{"meta":"degraded","reason":"policy refused: too many rules"}"#,
+            Some("policy refused: too many rules"),
+        ),
+        (r#"{"meta":"degraded","reason":""}"#, None),
+    ] {
+        core.monitor.ingest_line(&core, line, 1).unwrap();
+        let listed = client
+            .call("com.ibexwall.Core.ListApps", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(listed["monitor"]["running"], true);
+        assert_eq!(listed["monitor"]["reason"].as_str(), reason, "{line}");
+    }
+}
+
 #[tokio::test]
 async fn the_firewall_is_read_from_the_managers_own_files() {
     if plugin_binary().is_none() {

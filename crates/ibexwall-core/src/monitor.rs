@@ -319,8 +319,9 @@ impl Monitor {
                 }
             } else if let Ok(meta) = serde_json::from_str::<Meta>(line) {
                 // The loader runs, with a limitation worth showing.
+                // An empty reason says the limitation is over.
                 if meta.meta == "degraded" {
-                    self.set_status(true, Some(&meta.reason));
+                    self.set_status(true, Some(meta.reason.as_str()).filter(|r| !r.is_empty()));
                 }
             } else if let Some(observation) = self.observation_from(line, now) {
                 observations.push(observation);

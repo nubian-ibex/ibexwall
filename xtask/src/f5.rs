@@ -22,6 +22,7 @@ install() {
   if command -v dnf >/dev/null; then sudo dnf install -y -q "$@"
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed "$@"
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install "$@"
   fi
 }
 peer_up() {
@@ -246,6 +247,7 @@ if ! command -v docker >/dev/null; then
   if command -v dnf >/dev/null; then install moby-engine
   elif command -v apt-get >/dev/null; then install docker.io
   elif command -v pacman >/dev/null; then install docker
+  elif command -v zypper >/dev/null; then install docker
   fi
 fi
 sudo systemctl enable --now docker

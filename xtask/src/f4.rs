@@ -275,6 +275,7 @@ if ! command -v flatpak >/dev/null; then
   if command -v dnf >/dev/null; then sudo dnf install -y -q flatpak
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq flatpak
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed flatpak
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install flatpak
   fi
 fi
 D=/var/lib/flatpak/overrides
@@ -355,6 +356,7 @@ if ! command -v podman >/dev/null; then
   if command -v dnf >/dev/null; then sudo dnf install -y -q podman
   elif command -v apt-get >/dev/null; then sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed podman
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install podman
   fi
 fi
 # Some cloud images run systemd-resolved with no upstream server; QEMU's
@@ -426,6 +428,7 @@ if ! command -v firefox >/dev/null && ! command -v firefox-esr >/dev/null; then
   if command -v dnf >/dev/null; then sudo dnf install -y -q firefox
   elif command -v apt-get >/dev/null; then sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq firefox-esr
   elif command -v pacman >/dev/null; then sudo pacman -Sy --noconfirm --needed firefox
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install MozillaFirefox
   fi
 fi
 FF=$(command -v firefox || command -v firefox-esr)
@@ -442,7 +445,7 @@ sudo systemctl stop ibexwall-monitor.service
 python3 - <<'EOF'
 import json
 d = json.load(open("/tmp/apps-ff.json"))
-ff = [a for a in d["apps"] if (a.get("package") or "").startswith("firefox")]
+ff = [a for a in d["apps"] if "firefox" in (a.get("package") or "").lower()]
 assert ff, [a["key"] for a in d["apps"]]
 print("METRIC: firefox attributed as", ff[0]["key"], "package", ff[0]["package"])
 EOF

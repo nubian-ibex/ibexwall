@@ -101,18 +101,22 @@ set -e
 if [ ! -e /usr/lib/systemd/system/systemd-resolved.service ] && [ ! -e /lib/systemd/system/systemd-resolved.service ]; then
   if command -v apt-get >/dev/null; then
     sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq systemd-resolved
+  elif command -v zypper >/dev/null; then
+    sudo zypper --non-interactive --quiet install systemd-resolved
   fi
 fi
 if ! command -v nft >/dev/null; then
   if command -v dnf >/dev/null; then sudo dnf install -y -q nftables
   elif command -v apt-get >/dev/null; then sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq nftables
   elif command -v pacman >/dev/null; then sudo pacman -S --noconfirm --needed nftables
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install nftables
   fi
 fi
 if ! command -v tcpdump >/dev/null; then
   if command -v dnf >/dev/null; then sudo dnf install -y -q tcpdump
   elif command -v apt-get >/dev/null; then sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq tcpdump
   elif command -v pacman >/dev/null; then sudo pacman -S --noconfirm --needed tcpdump
+  elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install tcpdump
   fi
 fi
 sudo systemctl enable --now systemd-resolved
@@ -155,6 +159,7 @@ PYEOF
 set -e
 if command -v dnf >/dev/null; then sudo dnf install -y -q dnscrypt-proxy >/dev/null
 elif command -v apt-get >/dev/null; then sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq dnscrypt-proxy >/dev/null
+elif command -v zypper >/dev/null; then sudo zypper --non-interactive --quiet install dnscrypt-proxy >/dev/null
 else sudo pacman -S --noconfirm --needed dnscrypt-proxy >/dev/null; fi
 CONF=/etc/dnscrypt-proxy/dnscrypt-proxy.toml
 sudo test -f $CONF || { echo "NO CONFIG AT $CONF"; exit 1; }

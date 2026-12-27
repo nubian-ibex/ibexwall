@@ -562,11 +562,11 @@
         "de": "User Namespaces geben gewöhnlichen Programmen viel Kernel-Code als Angriffsfläche. Das Ausschalten beseitigt einen großen Teil dieser Fläche."
       },
       "breaks": {
-        "en": "Flatpak, the Chromium and Firefox sandboxes, rootless containers and many AppImages stop working.",
-        "pt-BR": "Flatpak, os sandboxes do Chromium e do Firefox, contêineres sem root e muitos AppImages deixam de funcionar.",
-        "es": "Flatpak, los sandboxes de Chromium y Firefox, los contenedores sin root y muchos AppImage dejan de funcionar.",
-        "fr": "Flatpak, les bacs à sable de Chromium et de Firefox, les conteneurs sans root et de nombreux AppImages cessent de fonctionner.",
-        "de": "Flatpak, die Sandboxes von Chromium und Firefox, Rootless-Container und viele AppImages funktionieren nicht mehr."
+        "en": "Flatpak, the Chromium and Firefox sandboxes, rootless containers and many AppImages stop working. So do systemd services that sandbox themselves with PrivateUsers=, such as colord and upower: they fail to start.",
+        "pt-BR": "Flatpak, os sandboxes do Chromium e do Firefox, contêineres sem root e muitos AppImages deixam de funcionar. O mesmo vale para serviços do systemd que se isolam com PrivateUsers=, como o colord e o upower: eles não iniciam.",
+        "es": "Flatpak, los sandboxes de Chromium y Firefox, los contenedores sin root y muchos AppImage dejan de funcionar. Lo mismo ocurre con los servicios de systemd que se aíslan con PrivateUsers=, como colord y upower: no arrancan.",
+        "fr": "Flatpak, les bacs à sable de Chromium et de Firefox, les conteneurs sans root et de nombreux AppImages cessent de fonctionner. Il en va de même pour les services systemd qui s'isolent avec PrivateUsers=, comme colord et upower : ils ne démarrent plus.",
+        "de": "Flatpak, die Sandboxes von Chromium und Firefox, Rootless-Container und viele AppImages funktionieren nicht mehr. Das gilt auch für systemd-Dienste, die sich mit PrivateUsers= abschotten, etwa colord und upower: Sie starten nicht."
       },
       "sources": [
         {

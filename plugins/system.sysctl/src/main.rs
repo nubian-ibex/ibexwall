@@ -1001,4 +1001,23 @@ mod tests {
             std::fs::remove_dir_all(r).unwrap();
         }
     }
+
+    #[test]
+    fn the_user_namespaces_warning_names_system_services_in_every_language() {
+        // PrivateUsers= services (colord, upower) fail at boot with the limit
+        // at 0; `systemd` is the word every language keeps.
+        for (lang, ftl) in [
+            ("en", include_str!("../locales/en.ftl")),
+            ("pt-BR", include_str!("../locales/pt-BR.ftl")),
+            ("es", include_str!("../locales/es.ftl")),
+            ("fr", include_str!("../locales/fr.ftl")),
+            ("de", include_str!("../locales/de.ftl")),
+        ] {
+            let line = ftl
+                .lines()
+                .find(|l| l.starts_with("sysctl-may-affect-userns ="))
+                .unwrap_or_else(|| panic!("{lang}: the warning is there"));
+            assert!(line.contains("systemd"), "{lang}: {line}");
+        }
+    }
 }

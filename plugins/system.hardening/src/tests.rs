@@ -361,3 +361,21 @@ fn the_catalog_state_is_a_check_that_follows_the_recommended_items() {
         std::fs::remove_dir_all(r).unwrap();
     }
 }
+
+#[test]
+fn turning_user_namespaces_off_warns_about_system_services_too() {
+    // colord, upower and irqbalance sandbox themselves with PrivateUsers= and
+    // fail to start at boot when the limit is 0; the warning must say so in
+    // every language, and `systemd` is the word they share.
+    let catalog = catalog();
+    let item = catalog
+        .items
+        .iter()
+        .find(|i| i.id == "kernel.user-namespaces")
+        .expect("the item exists");
+    let breaks = item.breaks.as_ref().expect("it says what it breaks");
+    assert_eq!(breaks.0.len(), 5);
+    for (lang, text) in &breaks.0 {
+        assert!(text.contains("systemd"), "{lang}: {text}");
+    }
+}

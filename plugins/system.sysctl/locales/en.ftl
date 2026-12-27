@@ -7,7 +7,7 @@ sysctl-may-affect-rp-filter = May break VPNs and machines with several network r
 sysctl-may-affect-sysrq = The SysRq emergency keys stop working.
 sysctl-may-affect-ipv6-ra = IPv6 addresses and routes that your router announces are no longer accepted, so IPv6 may stop working on networks that rely on them.
 sysctl-may-affect-sack = Downloads can be slower on lossy connections.
-sysctl-may-affect-userns = Programs that build their own sandbox without privileges stop working: Flatpak, Chromium and Firefox sandboxes, rootless containers.
+sysctl-may-affect-userns = Programs that build their own sandbox without privileges stop working: Flatpak, Chromium and Firefox sandboxes, rootless containers. So do systemd services that use PrivateUsers=, such as colord and upower: they fail to start.
 detect-sysctl-title = Kernel security settings today
 detect-sysctl-ok = All { $total } recommended kernel settings are already in place.
 detect-sysctl-open = { $have } of { $total } recommended kernel settings are in place. Missing: { $missing } (and { $more } more). A suggested change that sets them is ready to review below.

@@ -265,6 +265,22 @@ impl Sandbox {
         self.path(path).exists()
     }
 
+    /// Where a configuration file is on this machine: `/etc/x` when it is
+    /// there, else the distribution's own under `/usr/etc/x`, else `/etc/x`.
+    /// openSUSE Leap 16 ships its defaults under `/usr/etc` and creates the
+    /// `/etc` file only when somebody edits it.
+    pub fn config_path(&self, etc_path: &str) -> String {
+        if !self.exists(etc_path)
+            && let Some(rest) = etc_path.strip_prefix("/etc/")
+        {
+            let vendor = format!("/usr/etc/{rest}");
+            if self.exists(&vendor) {
+                return vendor;
+            }
+        }
+        etc_path.to_string()
+    }
+
     /// Whether a regular file holds `needle`, however large it is: it is read
     /// in blocks and never kept, for what `read` refuses (the SCAP data
     /// streams run to tens of MB). Unreadable, a FIFO or missing is `false`.
@@ -594,6 +610,30 @@ mod tests {
         assert_eq!(sandbox.list("/etc/d"), vec!["a", "b"]);
         assert!(sandbox.list("/etc/nope").is_empty());
         assert!(!sandbox.is_unreadable_dir("/etc/d"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_config_file_missing_from_etc_is_looked_for_in_usr_etc() {
+        // openSUSE Leap 16 ships the distribution's file under /usr/etc and
+        // makes the /etc one only when somebody edits it.
+        let root = std::env::temp_dir().join(format!("ibx-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("etc")).unwrap();
+        std::fs::create_dir_all(root.join("usr/etc")).unwrap();
+        std::fs::write(root.join("usr/etc/vendor.conf"), "V").unwrap();
+        std::fs::write(root.join("usr/etc/both.conf"), "V").unwrap();
+        std::fs::write(root.join("etc/both.conf"), "E").unwrap();
+        let sandbox = Sandbox::at(&root);
+        assert_eq!(
+            sandbox.config_path("/etc/vendor.conf"),
+            "/usr/etc/vendor.conf"
+        );
+        // The person's own file wins, and so does a path nobody ships.
+        assert_eq!(sandbox.config_path("/etc/both.conf"), "/etc/both.conf");
+        assert_eq!(sandbox.config_path("/etc/none.conf"), "/etc/none.conf");
+        // Only /etc is searched for a twin.
+        assert_eq!(sandbox.config_path("/var/x"), "/var/x");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

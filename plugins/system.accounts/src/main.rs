@@ -99,7 +99,7 @@ fn lockout_configured(sandbox: &Sandbox) -> bool {
 /// `PASS_MAX_DAYS` from login.defs, parsed; `None` when unreadable or
 /// absent (so the caller can say "cannot tell").
 fn password_max_age(sandbox: &Sandbox) -> Option<i64> {
-    let text = sandbox.read("/etc/login.defs")?;
+    let text = sandbox.read(&sandbox.config_path("/etc/login.defs"))?;
     text.lines().find_map(|line| {
         let line = line.trim();
         (line.starts_with("PASS_MAX_DAYS")).then(|| {
@@ -153,7 +153,7 @@ fn sensitive_perms(
 /// Whether sudo is configured to log what it runs (input, output or a
 /// dedicated log file).
 fn sudo_logging(sandbox: &Sandbox) -> Option<bool> {
-    let mut texts = vec![sandbox.read("/etc/sudoers")?];
+    let mut texts = vec![sandbox.read(&sandbox.config_path("/etc/sudoers"))?];
     for name in sandbox.list("/etc/sudoers.d") {
         if name.contains('.') || name.ends_with('~') {
             continue;
@@ -548,6 +548,27 @@ mod tests {
         assert!(!f.summary_key.contains('<'));
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn what_the_distribution_keeps_under_usr_etc_is_read_too() {
+        // openSUSE Leap 16: no /etc/login.defs and no /etc/sudoers until
+        // somebody edits them.
+        let (root, sandbox) = tree(&[
+            ("/usr/etc/login.defs", "PASS_MAX_DAYS\t90\n"),
+            ("/usr/etc/sudoers", "root ALL=(ALL:ALL) ALL\n"),
+            ("/etc/sudoers.d/logging", "Defaults log_output\n"),
+        ]);
+        let report = evaluate(&sandbox, "t");
+        assert_eq!(
+            outcome(&report, "accounts.password_max_age"),
+            CheckOutcome::Pass
+        );
+        assert_eq!(
+            outcome(&report, "accounts.sudo_logging"),
+            CheckOutcome::Pass
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn password_age_and_inactivity_are_read_from_the_distro_files() {
         let (root, sandbox) = tree(&[

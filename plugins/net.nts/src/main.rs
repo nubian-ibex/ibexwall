@@ -103,22 +103,33 @@ fn timesyncd_synchronized(sandbox: &Sandbox) -> bool {
 }
 
 fn main_config(sandbox: &Sandbox) -> Option<(&'static str, String)> {
-    ["/etc/chrony.conf", "/etc/chrony/chrony.conf"]
-        .into_iter()
-        .find_map(|path| sandbox.read(path).map(|text| (path, text)))
+    [
+        "/etc/chrony.conf",
+        "/usr/etc/chrony.conf",
+        "/etc/chrony/chrony.conf",
+    ]
+    .into_iter()
+    .find_map(|path| sandbox.read(path).map(|text| (path, text)))
 }
 
 /// The value of the last `confdir` / `sourcedir` directive, as chrony
 /// takes it (the first path, glob-free).
 fn directive(text: &str, name: &str) -> Option<String> {
+    directive_all(text, name).into_iter().next()
+}
+
+/// Every path the last such directive names: `confdir` takes several, and
+/// openSUSE's names `/etc/chrony.d` and `/usr/etc/chrony.d`.
+fn directive_all(text: &str, name: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
         .filter(|l| !l.starts_with('#') && !l.starts_with('!') && !l.starts_with(';'))
         .filter_map(|l| {
             let mut words = l.split_whitespace();
-            (words.next()? == name).then(|| words.next().map(str::to_string))?
+            (words.next()? == name).then(|| words.map(str::to_string).collect::<Vec<_>>())
         })
         .next_back()
+        .unwrap_or_default()
 }
 
 /// Every source line (`server`, `pool`, `peer`) with whether it uses NTS,
@@ -134,7 +145,7 @@ fn sources(sandbox: &Sandbox) -> Option<Vec<(String, bool)>> {
         texts.push(text);
     }
     for (name, extension) in [("confdir", ".conf"), ("sourcedir", ".sources")] {
-        if let Some(dir) = directive(&main, name) {
+        for dir in directive_all(&main, name) {
             for file in sandbox.list(&dir) {
                 if file.ends_with(extension)
                     && let Some(text) = sandbox.read(&format!("{dir}/{file}"))
@@ -711,6 +722,52 @@ mod tests {
     fn a_stopped_chrony_is_not_started_by_the_plan() {
         let (root, sandbox) = tree(&[CHRONYD, FEDORA_CONF]);
         assert_eq!(plan(&sandbox, &Config::default()).unwrap().len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_chrony_configuration_kept_under_usr_etc_is_read_and_planned_for() {
+        // openSUSE Leap 16: the vendor file is /usr/etc/chrony.conf, which
+        // names both directories chrony reads drop-ins from.
+        let (root, sandbox) = tree(&[
+            CHRONYD,
+            (
+                "/usr/etc/chrony.conf",
+                "pool pool.ntp.org iburst\nconfdir /etc/chrony.d /usr/etc/chrony.d\n",
+            ),
+            (
+                "/usr/etc/chrony.d/50-vendor.conf",
+                "server time.cloudflare.com iburst nts\n",
+            ),
+        ]);
+        let found = sources(&sandbox).expect("the vendor file is read");
+        assert!(found.contains(&("pool.ntp.org".into(), false)), "{found:?}");
+        // A source shipped in the second confdir counts, as chrony reads both.
+        assert!(
+            found.contains(&("time.cloudflare.com".into(), true)),
+            "{found:?}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+
+        let (root, sandbox) = tree(&[
+            CHRONYD,
+            (
+                "/usr/etc/chrony.conf",
+                "pool pool.ntp.org iburst\nconfdir /etc/chrony.d /usr/etc/chrony.d\n",
+            ),
+        ]);
+        let config = Config {
+            preset: Some("cloudflare".into()),
+            ..Config::default()
+        };
+        let ops = plan(&sandbox, &config).expect("a plan is possible");
+        assert!(
+            ops.iter().any(|op| matches!(
+                op,
+                Op::FileWrite { path, .. } if path == "/etc/chrony.d/70-ibexwall-nts.conf"
+            )),
+            "{ops:?}"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

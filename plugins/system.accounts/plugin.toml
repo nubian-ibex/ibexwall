@@ -30,7 +30,7 @@ de = "Prüft auf Konten ohne Passwort, zusätzliche Administratorkonten und die 
 user = "dynamic"
 # /etc/shadow is root-only; without this the check says "not assessed".
 capabilities = ["CAP_DAC_READ_SEARCH"]
-read_paths = ["/etc/passwd", "/etc/shadow", "/etc/security", "/etc/pam.d"]
+read_paths = ["/etc/passwd", "/etc/shadow", "/etc/security", "/etc/pam.d", "/usr/etc/login.defs", "/usr/etc/sudoers", "/usr/etc/sudoers.d"]
 network = false
 
 [risk]

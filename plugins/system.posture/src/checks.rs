@@ -343,16 +343,17 @@ fn core_dumps(sandbox: &Sandbox) -> Check {
 /// the check is "not assessed".
 fn sudo_nopasswd(sandbox: &Sandbox) -> Check {
     let id = "posture.sudo_nopasswd";
-    if !sandbox.exists("/etc/sudoers") {
+    let main_path = sandbox.config_path("/etc/sudoers");
+    if !sandbox.exists(&main_path) {
         return Check::new(id, Severity::Medium, CheckOutcome::NotApplicable);
     }
-    let Some(main) = sandbox.read("/etc/sudoers") else {
+    let Some(main) = sandbox.read(&main_path) else {
         return Check::new(id, Severity::Medium, CheckOutcome::NotAssessed);
     };
     let mut texts = Vec::new();
     let mut seen = Vec::new();
     // /etc/sudoers.d is read even when the main file does not name it.
-    if !gather(sandbox, "/etc/sudoers", main, 0, &mut texts, &mut seen)
+    if !gather(sandbox, &main_path, main, 0, &mut texts, &mut seen)
         || !gather_dir(sandbox, "/etc/sudoers.d", 0, &mut texts, &mut seen)
     {
         return Check::new(id, Severity::Medium, CheckOutcome::NotAssessed);
@@ -862,6 +863,27 @@ mod tests {
         let (r4, nosudo) = tree(&[], "su4");
         assert_eq!(sudo_nopasswd(&nosudo).outcome, CheckOutcome::NotApplicable);
         for r in [r1, r2, r3, r4] {
+            let _ = std::fs::remove_dir_all(r);
+        }
+    }
+
+    #[test]
+    fn passwordless_sudo_is_judged_where_the_distribution_keeps_sudoers_under_usr_etc() {
+        // openSUSE Leap 16 has no /etc/sudoers; the vendor file names both
+        // drop-in directories.
+        let vendor: &[u8] =
+            b"root ALL=(ALL:ALL) ALL\n@includedir /usr/etc/sudoers.d\n@includedir /etc/sudoers.d\n";
+        let (r1, clean) = tree(&[("/usr/etc/sudoers", vendor)], "su5");
+        assert_eq!(sudo_nopasswd(&clean).outcome, CheckOutcome::Pass);
+        let (r2, dropin) = tree(
+            &[
+                ("/usr/etc/sudoers", vendor),
+                ("/etc/sudoers.d/90-x", b"ibex ALL=(ALL) NOPASSWD:ALL\n"),
+            ],
+            "su6",
+        );
+        assert_eq!(sudo_nopasswd(&dropin).outcome, CheckOutcome::Fail);
+        for r in [r1, r2] {
             let _ = std::fs::remove_dir_all(r);
         }
     }

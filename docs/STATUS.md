@@ -3,14 +3,18 @@
 
 # STATUS
 
-Last updated: 2026-12-27 (0.10.0 release candidate: version bumped, tag `v0.10.0` next)
+Last updated: 2026-12-27 (0.10.0 tagged and pushed; the draft release awaits review)
 
 ## Current phase
 
 **v0.10 "act on what it shows"**, plan in `docs/plans/v0.10-act-on-what-it-shows.md`,
 on branch `v0.8.0-dev`, all commits signed. The work is done and the version
-is 0.10.0; what ships is in the CHANGELOG. To publish: push the branch, tag
-`v0.10.0`, review the workflow's draft. Done in this phase:
+is 0.10.0; what ships is in the CHANGELOG. Pushed on 2026-12-27 with the
+signed tag `v0.10.0` on `dc203ea`; the release workflow succeeded and made a
+draft of 35 files, whose signatures and checksums `cargo xtask verify-release`
+accepts with the key published at ibexwall.com/security. To publish: review the
+draft and publish it, then the AUR and COPR (deferred, they need the
+maintainer's accounts). Done in this phase:
 
 - W3 security, W1 and W2 screens, W4 monitor: chunk resend, IPv6-mapped
   addresses, an apps cap, policy builds that skip and report the rules the
@@ -266,6 +270,12 @@ touched.
   image disables (the harness reports it missing instead of scanning).
   The harness also gained zypper and a resolver query that needs no
   `resolvectl`. Not run on openSUSE: `f4`, `f3`, `f5`, `audit`, `snapshots`.
+- 0.10.0 itself: `cargo deny check` failed on RUSTSEC-2026-0724 (zbus before
+  6.9.0 stops reading the bus after one message with an unknown header field),
+  so zbus is updated, and `f10` was rerun on all six distributions, `desktop`
+  on Fedora and Debian, `dns-nm` on Fedora and openSUSE and `f3` on Fedora and
+  Debian, the phases that talk D-Bus. All passed. A power cut stopped the
+  matrix once; the phases it lost were rerun.
 - Regression after both: `f6` on all six distros, `f4` and `desktop` and
   `f10` on the five older ones (one `d10` failure on Fedora was the block
   list download and passed on the rerun). Nothing else from the full matrix

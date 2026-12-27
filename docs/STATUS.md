@@ -3,12 +3,14 @@
 
 # STATUS
 
-Last updated: 2026-12-27 (0.9.1 published; v0.10 in progress, W7 on openSUSE done, nothing pushed)
+Last updated: 2026-12-27 (0.10.0 release candidate: version bumped, tag `v0.10.0` next)
 
 ## Current phase
 
 **v0.10 "act on what it shows"**, plan in `docs/plans/v0.10-act-on-what-it-shows.md`,
-on branch `v0.8.0-dev`, all commits signed and local. Done so far:
+on branch `v0.8.0-dev`, all commits signed. The work is done and the version
+is 0.10.0; what ships is in the CHANGELOG. To publish: push the branch, tag
+`v0.10.0`, review the workflow's draft. Done in this phase:
 
 - W3 security, W1 and W2 screens, W4 monitor: chunk resend, IPv6-mapped
   addresses, an apps cap, policy builds that skip and report the rules the

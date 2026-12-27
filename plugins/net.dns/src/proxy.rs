@@ -124,8 +124,13 @@ pub fn local_encrypting_proxy(sandbox: &Sandbox) -> Option<Proxy> {
     if !running(sandbox) {
         return None;
     }
-    let text = CONFIGS.iter().find_map(|path| sandbox.read(path))?;
-    let table: toml::Table = text.parse().ok()?;
+    // A file that cannot be read (openSUSE: root:dnscrypt 0750) is not a
+    // proxy that is not there: it runs, and its settings are unknown. A file
+    // that reads but does not parse is still not guessed at.
+    let table: toml::Table = match CONFIGS.iter().find_map(|path| sandbox.read(path)) {
+        Some(text) => text.parse().ok()?,
+        None => toml::Table::new(),
+    };
     let mut listen = strings(&table, "listen_addresses");
     for address in socket_addresses(sandbox) {
         if !listen.contains(&address) {
@@ -275,6 +280,30 @@ mod tests {
         for r in [root, root2] {
             std::fs::remove_dir_all(r).unwrap();
         }
+    }
+
+    #[test]
+    fn a_running_proxy_whose_configuration_only_root_can_read_is_still_found() {
+        // openSUSE keeps /etc/dnscrypt-proxy at root:dnscrypt 0750 and the
+        // plugin runs as its own user, so the file cannot be read; the unit
+        // and the resolver files can, and they say where it listens.
+        let (root, sandbox) = machine(
+            "denied",
+            &[
+                (
+                    "/usr/lib/systemd/system/dnscrypt-proxy.socket",
+                    "[Socket]\nListenStream=127.0.0.1:53\nListenDatagram=127.0.0.1:53\n",
+                ),
+                ("/run/systemd/units/invocation:dnscrypt-proxy.socket", ""),
+                ("/run/systemd/resolve/resolv.conf", "nameserver 127.0.0.1\n"),
+            ],
+        );
+        let proxy = local_encrypting_proxy(&sandbox).expect("found without its configuration");
+        assert!(proxy.in_use);
+        assert_eq!(proxy.listen, ["127.0.0.1:53"]);
+        assert_eq!(proxy.dnssec, None);
+        assert!(proxy.servers.is_empty());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

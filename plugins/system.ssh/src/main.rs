@@ -21,6 +21,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const DROP_IN: &str = "/etc/ssh/sshd_config.d/00-ibexwall.conf";
+/// Where the main file may be. openSUSE Leap 16 ships none in /etc and keeps
+/// the distribution's own under /usr/etc, which sshd falls back to.
+const MAIN_CONFIGS: [&str; 2] = ["/etc/ssh/sshd_config", "/usr/etc/ssh/sshd_config"];
 
 /// The plugin's entry point: the multicall binary calls it, and a plugin runs
 /// as its own process (ADR-0041).
@@ -101,13 +104,10 @@ pub fn verify(sandbox: &Sandbox, ops: &[Op]) -> bool {
 pub fn effective(sandbox: &Sandbox) -> Option<BTreeMap<String, String>> {
     let mut out = BTreeMap::new();
     let mut unsupported = false;
-    read_file(
-        sandbox,
-        "/etc/ssh/sshd_config",
-        &mut out,
-        &mut unsupported,
-        0,
-    )?;
+    let main = MAIN_CONFIGS
+        .iter()
+        .find(|path| sandbox.read(path).is_some())?;
+    read_file(sandbox, main, &mut out, &mut unsupported, 0)?;
     (!unsupported).then_some(out)
 }
 
@@ -422,9 +422,15 @@ fn has_authorized_key(sandbox: &Sandbox, settings: &BTreeMap<String, String>) ->
 }
 
 pub fn plan(sandbox: &Sandbox, config: &Config) -> Result<Vec<Op>, PluginError> {
-    let main = sandbox.read("/etc/ssh/sshd_config").ok_or_else(|| {
-        PluginError::invalid("config", "there is no /etc/ssh/sshd_config".to_string())
-    })?;
+    let main = MAIN_CONFIGS
+        .iter()
+        .find_map(|path| sandbox.read(path))
+        .ok_or_else(|| {
+            PluginError::invalid(
+                "config",
+                "there is no sshd_config in /etc/ssh or /usr/etc/ssh".to_string(),
+            )
+        })?;
     // First value wins, so the drop-in only takes effect when sshd reads
     // the drop-in directory before it reads its own settings.
     let include_before_settings = main
@@ -710,6 +716,47 @@ mod tests {
         assert!(
             effective(&sandbox).is_none(),
             "unreadable config is not judged"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_configuration_kept_under_usr_etc_is_read_and_planned_for() {
+        // openSUSE Leap 16 ships /usr/etc/ssh/sshd_config and no
+        // /etc/ssh/sshd_config; its drop-in directories are read first.
+        let vendor = "Include /etc/ssh/sshd_config.d/*.conf\nInclude /usr/etc/ssh/sshd_config.d/*.conf\nUsePAM yes\nX11Forwarding yes\n";
+        let (root, sandbox) = tree(&[
+            ("/usr/etc/ssh/sshd_config", vendor),
+            (
+                "/usr/etc/ssh/sshd_config.d/40-crypto.conf",
+                "Ciphers aes256-ctr\n",
+            ),
+        ]);
+        let settings = effective(&sandbox).expect("the vendor file is read");
+        assert_eq!(
+            settings.get("x11forwarding").map(String::as_str),
+            Some("yes")
+        );
+        assert_eq!(
+            settings.get("ciphers").map(String::as_str),
+            Some("aes256-ctr")
+        );
+        let ops = plan(&sandbox, &Config::default()).expect("a plan is possible");
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::FileWrite { path, .. } if path == DROP_IN)),
+            "{ops:?}"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+        // The file in /etc wins when both exist.
+        let (root, sandbox) = tree(&[
+            ("/usr/etc/ssh/sshd_config", vendor),
+            ("/etc/ssh/sshd_config", "X11Forwarding no\n"),
+        ]);
+        let settings = effective(&sandbox).unwrap();
+        assert_eq!(
+            settings.get("x11forwarding").map(String::as_str),
+            Some("no")
         );
         std::fs::remove_dir_all(root).unwrap();
     }

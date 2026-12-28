@@ -174,11 +174,11 @@
             {/if}
           </div>
           <div class="who">
-            <span
-              >{entry.actor === 'system'
+            <span>
+              {entry.actor === 'system'
                 ? t('history-actor-system')
-                : t('history-actor-user', { actor: entry.actor })}</span
-            >
+                : t('history-actor-user', { actor: entry.actor })}
+            </span>
             <span class="mono">{entry.ts ? relativeTime(entry.ts, i18n.locale) : ''}</span>
           </div>
           {#if entry.transaction && entry.result === 'committed'}

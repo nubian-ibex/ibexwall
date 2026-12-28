@@ -69,8 +69,9 @@
       {/if}
       <div class="actions">
         {#if overall === 'unknown'}
-          <Button variant="primary" onclick={() => app.checkNow()}>{t('overview-run-first')}</Button
-          >
+          <Button variant="primary" onclick={() => app.checkNow()}>
+            {t('overview-run-first')}
+          </Button>
         {:else if recommendation}
           <Button variant="primary" onclick={() => (app.route = 'posture')}>
             {t('overview-view-recommendation')}

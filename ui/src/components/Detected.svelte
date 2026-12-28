@@ -49,9 +49,9 @@
       {#if onuse}
         <Button onclick={() => onuse(patch)}>{t('detected-use')}</Button>
       {:else}
-        <Button onclick={() => (reviewing = reviewing === note.id ? null : note.id)}
-          >{t('detected-review')}</Button
-        >
+        <Button onclick={() => (reviewing = reviewing === note.id ? null : note.id)}>
+          {t('detected-review')}
+        </Button>
         {#if reviewing === note.id}
           <ChangeFlow {plugin} {patch} />
         {/if}

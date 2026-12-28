@@ -65,10 +65,9 @@
     <table>
       <caption class="visually-hidden">{t('posture-how-title')}</caption>
       <thead>
-        <tr
-          ><th scope="col">{t('severity-medium')}</th><th scope="col">{t('posture-how-weight')}</th
-          ></tr
-        >
+        <tr>
+          <th scope="col">{t('severity-medium')}</th><th scope="col">{t('posture-how-weight')}</th>
+        </tr>
       </thead>
       <tbody>
         {#each WEIGHTS as [severity, weight] (severity)}

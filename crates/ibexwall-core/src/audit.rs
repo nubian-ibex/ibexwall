@@ -267,6 +267,26 @@ mod tests {
         conn
     }
 
+    /// Stored chains are verified against these bytes: a canonicalization
+    /// change would report every existing log as tampered with.
+    #[test]
+    fn the_hash_of_an_entry_does_not_change() {
+        let entry = AuditEntry {
+            seq: 1,
+            ts: "2026-01-02T03:04:05Z".into(),
+            actor: "é \u{7} <&>".into(),
+            plugin: "firewall".into(),
+            transaction: None,
+            ops_digest: "ab".into(),
+            result: "ok".into(),
+            hash: String::new(),
+        };
+        assert_eq!(
+            compute_hash("00", &entry),
+            "d2fcc32b7dbe70c28eeeeac145b978d874380fe895ee99ada9d0e95f2b05a899"
+        );
+    }
+
     #[test]
     fn a_fresh_database_has_a_valid_empty_chain() {
         let conn = Connection::open_in_memory().unwrap();

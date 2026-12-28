@@ -231,9 +231,9 @@
             when: relativeTime(report.data.evaluated_at, i18n.locale),
           })}
         </p>
-        <Button onclick={() => selected && open(selected, true)}
-          >{t('compliance-reevaluate')}</Button
-        >
+        <Button onclick={() => selected && open(selected, true)}>
+          {t('compliance-reevaluate')}
+        </Button>
         {#if fixes.length > 0}
           <Button variant="primary" onclick={applyMissing}>
             {t('compliance-apply-missing', { count: fixes.length })}

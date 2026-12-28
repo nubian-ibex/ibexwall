@@ -269,8 +269,9 @@
                     <span class="name">
                       {displayName(entry, displays)}
                       <span class="badge">{t(kindKey(entry))}</span>
-                      {#if isNew(entry, now)}<span class="badge fresh">{t('apps-new-badge')}</span
-                        >{/if}
+                      {#if isNew(entry, now)}<span class="badge fresh">
+                          {t('apps-new-badge')}
+                        </span>{/if}
                     </span>
                     <span class="muted small">
                       {t('apps-summary', {
@@ -282,9 +283,9 @@
                       {/if}
                     </span>
                     {#if entry.exe_path}
-                      <span class="muted small mono path" title={entry.exe_path}
-                        >{entry.exe_path}</span
-                      >
+                      <span class="muted small mono path" title={entry.exe_path}>
+                        {entry.exe_path}
+                      </span>
                     {/if}
                   </span>
                 </button>

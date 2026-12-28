@@ -82,23 +82,23 @@
     {#each CLIENTS as id (id)}
       <label class="choice" class:chosen={client === id}>
         <input type="radio" name="assistant-client" value={id} bind:group={client} />
-        <span class="tile" style:background={CLIENT_CARDS[id].color} aria-hidden="true"
-          >{CLIENT_CARDS[id].tile}</span
-        >
+        <span class="tile" style:background={CLIENT_CARDS[id].color} aria-hidden="true">
+          {CLIENT_CARDS[id].tile}
+        </span>
         <span class="who">
           <strong>{t(`connect-client-${id}`)}</strong>
-          <span class="muted small"
-            >{t(CLIENT_CARDS[id].remote ? 'connect-card-remote' : 'connect-card-local')}</span
-          >
+          <span class="muted small">
+            {t(CLIENT_CARDS[id].remote ? 'connect-card-remote' : 'connect-card-local')}
+          </span>
         </span>
       </label>
     {/each}
   </fieldset>
   <p class="muted">{t('connect-paste', { where: shown.where })}</p>
   <pre class="code">{shown.text}</pre>
-  <Button onclick={() => copy(shown.text)}
-    >{copied ? t('connect-copied') : t('connect-copy')}</Button
-  >
+  <Button onclick={() => copy(shown.text)}>
+    {copied ? t('connect-copied') : t('connect-copy')}
+  </Button>
 
   <h3>{t('connect-allow-title')}</h3>
   <p class="muted">{t('connect-allow-body')}</p>
@@ -137,9 +137,9 @@
               {token.expires ? t('remote-expires', { day: token.expires }) : t('remote-no-expiry')}
             </span>
           </div>
-          <Button onclick={() => (revoking = revoking === token.id ? null : token.id)}
-            >{t('remote-revoke')}</Button
-          >
+          <Button onclick={() => (revoking = revoking === token.id ? null : token.id)}>
+            {t('remote-revoke')}
+          </Button>
           {#if revoking === token.id}
             <div class="flow">
               <p class="muted">{t('remote-revoke-body')}</p>
@@ -189,9 +189,9 @@
     <div class="once" role="status">
       <strong>{t('remote-token-once')}</strong>
       <pre class="code">{made.token}</pre>
-      <Button onclick={() => copy(made?.token ?? '')}
-        >{copied ? t('connect-copied') : t('connect-copy')}</Button
-      >
+      <Button onclick={() => copy(made?.token ?? '')}>
+        {copied ? t('connect-copied') : t('connect-copy')}
+      </Button>
       <p class="muted">{t('remote-token-env')}</p>
       <p>{t('remote-token-review')}</p>
       {#key made.token}
@@ -211,9 +211,9 @@
     <input type="text" bind:value={hosts} autocomplete="off" spellcheck="false" />
   </label>
   <p class="muted">{t('remote-cert-hosts-help')}</p>
-  <Button onclick={() => (makingCert = !makingCert)}
-    >{remote.fingerprint ? t('remote-cert-replace') : t('remote-cert-make')}</Button
-  >
+  <Button onclick={() => (makingCert = !makingCert)}>
+    {remote.fingerprint ? t('remote-cert-replace') : t('remote-cert-make')}
+  </Button>
   {#if makingCert}
     <p class="muted">{t('remote-cert-never-shown')}</p>
     {#key `${hosts}-${remote.fingerprint}`}
@@ -237,11 +237,12 @@
   </label>
   <p class="muted">{t('remote-listen-help')}</p>
   <div class="actions">
-    <Button onclick={() => (turning = turning === 'on' ? null : 'on')}>{t('remote-turn-on')}</Button
-    >
-    <Button onclick={() => (turning = turning === 'off' ? null : 'off')}
-      >{t('remote-turn-off')}</Button
-    >
+    <Button onclick={() => (turning = turning === 'on' ? null : 'on')}>
+      {t('remote-turn-on')}
+    </Button>
+    <Button onclick={() => (turning = turning === 'off' ? null : 'off')}>
+      {t('remote-turn-off')}
+    </Button>
   </div>
   {#if turning}
     {#key `${turning}-${listen}`}

@@ -104,12 +104,16 @@
             </p>
 
             <div class="actions">
-              <Button variant="primary" busy={busy === p.id} onclick={() => decide(p.id, 'approve')}
-                >{t('assistant-approve')}</Button
+              <Button
+                variant="primary"
+                busy={busy === p.id}
+                onclick={() => decide(p.id, 'approve')}
               >
-              <Button busy={busy === p.id} onclick={() => decide(p.id, 'reject')}
-                >{t('assistant-reject')}</Button
-              >
+                {t('assistant-approve')}
+              </Button>
+              <Button busy={busy === p.id} onclick={() => decide(p.id, 'reject')}>
+                {t('assistant-reject')}
+              </Button>
             </div>
           </article>
         </li>

@@ -125,9 +125,9 @@
             <p class="sources">
               {t('hardening-sources')}
               {#each item.sources as source, n (source.url + source.section)}
-                <a href={source.url} target="_blank" rel="noopener noreferrer"
-                  >{source.name}, {source.section}</a
-                >{n < item.sources.length - 1 ? '; ' : ''}
+                <a href={source.url} target="_blank" rel="noopener noreferrer">
+                  {source.name}, {source.section}
+                </a>{n < item.sources.length - 1 ? '; ' : ''}
               {/each}
               {#if link}
                 · <a href={link} target="_blank" rel="noopener noreferrer">{t('hardening-more')}</a>
@@ -142,9 +142,9 @@
 
 {#if appliedItems.length > 0}
   <details class="applied" aria-labelledby="applied-title">
-    <summary id="applied-title"
-      >{t('hardening-applied-summary', { count: appliedItems.length })}</summary
-    >
+    <summary id="applied-title">
+      {t('hardening-applied-summary', { count: appliedItems.length })}
+    </summary>
     <ul>
       {#each appliedItems as item (item.id)}
         <li class="item done">
@@ -163,14 +163,14 @@
           <p class="sources">
             {t('hardening-sources')}
             {#each item.sources as source, n (source.url + source.section)}
-              <a href={source.url} target="_blank" rel="noopener noreferrer"
-                >{source.name}, {source.section}</a
-              >{n < item.sources.length - 1 ? '; ' : ''}
+              <a href={source.url} target="_blank" rel="noopener noreferrer">
+                {source.name}, {source.section}
+              </a>{n < item.sources.length - 1 ? '; ' : ''}
             {/each}
             ·
-            <a href={docsUrl(item.doc)} target="_blank" rel="noopener noreferrer"
-              >{t('hardening-more')}</a
-            >
+            <a href={docsUrl(item.doc)} target="_blank" rel="noopener noreferrer">
+              {t('hardening-more')}
+            </a>
           </p>
         </li>
       {/each}

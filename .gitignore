@@ -1,4 +1,5 @@
 /target
+/crates/ibexwall-ebpf/target
 node_modules/
 dist/
 *.rs.bk
